@@ -12,9 +12,11 @@ Two things about the panel are worth knowing before reading the request:
   sits behind Cloudflare, which answers 403 "Just a moment..." to anything whose
   TLS fingerprint is not a browser's - aiohttp included, and a spoofed
   User-Agent does not change it. So both calls go through curl_cffi with
-  Chrome's fingerprint. The fingerprint is only half of it - Cloudflare also
-  weighs the IP, and GitHub's runner addresses are still challenged, which is
-  the one wall this module cannot climb from Actions.
+  Chrome's fingerprint. Cloudflare also weighs the IP, and GitHub's runner
+  addresses are sometimes challenged on ordinary page loads. That is why a
+  blocked `/server/` is not treated as fatal: the start call is still attempted
+  directly, the way the browser's Start button posts, and only its own failure
+  is reported.
 * The panel used to print `var AJAX_TOKEN = "..."` in the page. It no longer
   does: the page's inline script picks one of two constant tokens depending on
   whether the browser looks real, and `SEC` is a `key:value` pair the page
@@ -143,15 +145,16 @@ async def request_start():
                 raise AternosError(
                     "Aternos sent us to its login page - the session cookie has "
                     "expired, sign in again and save a fresh ATERNOS_SESSION")
-            if response.status_code != 200:
-                blocked = any(marker in page.lower() for marker in _INTERSTITIAL)
-                if blocked:
-                    raise AternosError(
-                        "the panel turned the request away before the server "
-                        "heard it")
-                raise AternosError(
-                    f"the panel answered {response.status_code} - the session "
-                    "cookie has probably expired")
+
+            # A challenged /server/ is not fatal on its own. Cloudflare often
+            # challenges the ordinary page load on a shared runner IP while
+            # still letting the XHR endpoint through - which is exactly what
+            # the browser does when its Start button posts directly. So try
+            # the start call regardless and only surface the page result if
+            # the call itself also fails.
+            page_blocked = response.status_code != 200 and any(
+                marker in page.lower() for marker in _INTERSTITIAL)
+            page_status = response.status_code
 
             started = await http.post(
                 f"{PANEL}/ajax/server/start",
@@ -162,13 +165,20 @@ async def request_start():
                 data="{}",
             )
             body = started.text or ""
+            start_status = started.status_code
     except RequestsError as exc:
         raise AternosError(f"could not reach aternos.org ({type(exc).__name__})") from exc
 
     try:
         payload = json.loads(body)
     except ValueError:
-        raise AternosError("the panel answered something that is not JSON") from None
+        if page_blocked:
+            raise AternosError(
+                "the panel turned the request away before the server heard it "
+                "(Cloudflare blocks GitHub's runner addresses)") from None
+        raise AternosError(
+            f"the panel answered {start_status} with something that is not "
+            "JSON - the session cookie has probably expired") from None
 
     data = payload.get("data") or {}
     status = str(data.get("status") or "").lower()
@@ -183,4 +193,7 @@ async def request_start():
         return {"started": False, "already": True, "message": message or status}
     if status or error:
         raise AternosError(message or error or f"the panel answered status {status}")
+    if page_status != 200:
+        raise AternosError(
+            f"the panel refused the start (page answered {page_status})")
     raise AternosError("the panel refused the start")
