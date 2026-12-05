@@ -1,0 +1,11 @@
+services:
+  tidewarden:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - secrets.env
+    volumes:
+      - odyssey_data:/data
+
+volumes:
+  odyssey_data:

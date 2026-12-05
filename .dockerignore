@@ -1,0 +1,9 @@
+.git
+.github
+.env
+state/
+*.pyc
+__pycache__/
+.venv/
+venv/
+welcome-pack/

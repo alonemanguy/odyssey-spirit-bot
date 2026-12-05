@@ -25,7 +25,7 @@ WEEKLY_PROMPTS = [
 # should. The hour is deliberately the same on both days, so the habit is one
 # sentence and the bot only has one time to get right.
 SESSIONS = {
-    2: {  # Wednesday - the session
+    5: {  # Saturday - the session (matches the weekly Discord event)
         "nudge": (
             "⏰ **Session in an hour.** Java `odysseyland.aternos.me:56870` · Bedrock same "
             "address, port `19132`. Hop in voice even if you're not playing yet."
@@ -217,3 +217,134 @@ EXPLORE_LOCATIONS = [
 
 # ===== CONSTANTS =====
 WEATHER_TYPES = ["Calm", "Stormy", "Misty", "Sunny", "Foggy", "Magical", "Cursed", "Blessed"]
+
+
+# ===== LORE (used by /lore) =====
+# Copy is adapted from the public site so the bot and the website tell the same
+# story. Keywords are matched loosely against the question; a literal topic name
+# in the question wins.
+LORE_TOPICS = {
+    "the world": {
+        "keywords": ["world", "about", "odyssey lands", "what is this", "overview",
+                     "server", "smp", "community"],
+        "text": (
+            "**Odyssey Lands** is a Minecraft community on the open sea: a protected "
+            "harbour, six districts, five ranks, and a map that keeps a record of what "
+            "gets built.\n\n"
+            "Java `odysseyland.aternos.me:56870` · Bedrock same address, port `19132`.\n"
+            "The world sleeps when it is empty — `/wake` brings it up."
+        ),
+    },
+    "districts": {
+        "keywords": ["district", "districts", "where should i", "regions", "areas"],
+        "text": (
+            "**Six shores, six rhythms:**\n"
+            "• **First Light** — the harbour: orientation, trade, the first view of the sea\n"
+            "• **Working Waters** — Tidewalker Coast: coastal builds and gathering places\n"
+            "• **Uncharted** — the Open Sea: room for bold expeditions\n"
+            "• **Waystations** — Western Reach: landmarks and shelters for travellers\n"
+            "• **Hidden Depths** — Deep Current: mysteries and discoveries\n"
+            "• **The Horizon** — the next chapter, still to be charted\n\n"
+            "Ask `/lore first light` (or any district) for the detail."
+        ),
+    },
+    "first light": {
+        "keywords": ["first light", "harbour", "harbor", "spawn", "start", "landing"],
+        "text": (
+            "**First Light — The Harbour.** The welcoming centre of the community: "
+            "orientation, trade, and the first view of the sea. The Harbour of First "
+            "Light sits 250 blocks south-east of the preserved original Landing."
+        ),
+    },
+    "working waters": {
+        "keywords": ["working waters", "tidewalker", "coast", "coastal"],
+        "text": (
+            "**Working Waters — Tidewalker Coast.** Coastal builds, gathering places, "
+            "and a shoreline made for slow exploration. The lighthouse beacon, "
+            "waystation house, tavern, rivermill and the exchange are all standing here."
+        ),
+    },
+    "uncharted": {
+        "keywords": ["uncharted", "open sea", "expedition", "explore", "far"],
+        "text": (
+            "**Uncharted — The Open Sea.** Room for bold expeditions, ambitious "
+            "projects, and stories that have not been written yet. The fleet's "
+            "schooner, **The Longwake**, is moored in the roads."
+        ),
+    },
+    "waystations": {
+        "keywords": ["waystation", "waystations", "western reach", "shelter", "rest"],
+        "text": (
+            "**Waystations — Western Reach.** Small landmarks and useful shelters for "
+            "travellers moving beyond the familiar. The **Waystation Well** is a "
+            "deep-water well placed and archive-verified."
+        ),
+    },
+    "hidden depths": {
+        "keywords": ["hidden depths", "deep current", "depths", "mystery", "relic", "relics"],
+        "text": (
+            "**Hidden Depths — Deep Current.** A place for mysteries, challenges, and "
+            "the kind of discoveries worth remembering. Three relics are buried out "
+            "here; the Expedition Ledger records who charts what."
+        ),
+    },
+    "the horizon": {
+        "keywords": ["horizon", "next chapter", "future", "to be charted"],
+        "text": (
+            "**The Horizon — To Be Charted.** The next chapter belongs to the "
+            "community. Bring an idea and help define it."
+        ),
+    },
+    "ranks": {
+        "keywords": ["rank", "ranks", "level", "progression", "promotion"],
+        "text": (
+            "**Five ranks, a gentle progression — not a race:**\n"
+            "• **Drifter** — new to the waters\n"
+            "• **Deckhand** — finding your rhythm\n"
+            "• **Navigator** — helping chart the way\n"
+            "• **Quartermaster** — stewarding the community\n"
+            "• **Warden** — guarding the horizon\n\n"
+            "Participate, contribute, and the voyage does the rest."
+        ),
+    },
+    "how to join": {
+        "keywords": ["join", "ip", "address", "connect", "play", "port", "bedrock", "java"],
+        "text": (
+            "**Joining:**\n"
+            "• Java — `odysseyland.aternos.me:56870`\n"
+            "• Bedrock — same address, port `19132`\n"
+            "No whitelist. If the world is asleep, `/wake` or `/start` will tell you "
+            "how to bring it up."
+        ),
+    },
+    "landmarks": {
+        "keywords": ["landmark", "landmarks", "build", "sites", "where to go", "see"],
+        "text": (
+            "**Where to look in-world:**\n"
+            "• Drowned Ruins — `618, -390`\n"
+            "• The Bell Beneath the Tide — `616, -363`\n"
+            "• Harbour of First Light — `681, -246`\n"
+            "• Tideglass Compass — `546, -270`\n"
+            "• Coral Crown — `462, -348`\n"
+            "• Abyssal Star Chart — `678, -288`\n"
+            "• Reach Waystation — `558, -324`\n\n"
+            "In game, `/sites`, `/districts` and `/relics` list the rest."
+        ),
+    },
+    "events": {
+        "keywords": ["event", "events", "session", "build night", "when", "tonight"],
+        "text": (
+            "**The week:** Saturday is the Expedition session, Sunday is build night, "
+            "both at 8pm UTC+3. `/events` shows the live calendar, and the bot posts "
+            "a nudge an hour before each one."
+        ),
+    },
+    "rules": {
+        "keywords": ["rules", "allowed", "banned", "grief", "behaviour", "behavior"],
+        "text": (
+            "Short version: be decent, keep it SFW, no spam, no cheating, no griefing, "
+            "english in main channels, listen to staff. The full list is in **#rules**."
+        ),
+    },
+}
+

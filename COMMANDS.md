@@ -14,6 +14,7 @@ never synced. A restart syncs them automatically.
 | `/start` | Checks whether the SMP is online. If it is, gives the join addresses. If not, explains the two ways to start it (Aternos panel or the Dawn launcher) and how share access works. |
 | `/server` | Addresses, ports and live status in one card. |
 | `/wake` | Asks Aternos to start the SMP right now (five-minute cooldown), for when nobody wants to open the panel. |
+| `/events` | Lists what's coming up on the Discord event calendar. |
 | `/roles` | Staff only. Posts the four self-serve role menus. Re-running posts a fresh copy. |
 | `/guide` | This guide, in Discord. |
 
@@ -45,9 +46,24 @@ share access** can do that, not just staff.
 | `/title [name]` | Sets the title shown on your profile. `/title` alone lists them. |
 | `/pet` | `/pet shop` lists pets, `/pet adopt <name>` buys one, `/pet info` shows yours. |
 
+## Companion
+
+| Command | What it does |
+| --- | --- |
+| `/lore [topic]` | Answers from the same copy the website uses: districts, ranks, landmarks, how to join. |
+| `/onboard` | Your three-step welcome checklist, ticked automatically. |
+
+The checklist ticks itself: picking any role from the self-serve menus marks
+"roles", posting in `#introductions` marks "intro", and finishing a `/fish`,
+`/daily` or `/explore` marks "played". All three sends a short DM.
+
+A weekly **ship's log** is posted on Sunday evening, summarising the week in
+`#builds` and `#screenshots`.
+
 ## Info
 
-`/inventory [@player]` · `/leaderboard` · `/weather`
+`/inventory [@player]` · `/leaderboard` · `/weather` · `/events`
+`/vote` · `/recruits`
 
 ## What changed (phase 1)
 

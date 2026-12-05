@@ -24,6 +24,7 @@ from odyssey_data import (
 
 import odyssey_aternos
 import odyssey_community
+import odyssey_companion
 import odyssey_growth
 
 # ===== GUILD =====
@@ -34,9 +35,11 @@ intents = discord.Intents.default()
 intents.message_content = True             # still needed for the ! prefix commands
 
 # The Server Members intent is privileged: if it is switched on here but not in
-# the Discord developer portal, the bot cannot log in at all. So it stays off
-# unless it is asked for, and the join watcher below works without it.
-if os.environ.get("ENABLE_MEMBER_INTENT", "").strip().lower() in {"1", "true", "yes"}:
+# the Discord developer portal, the bot cannot log in at all. It is enabled in
+# the portal, so it is on by default; set ENABLE_MEMBER_INTENT=0 to fall back to
+# polling member_count, which needs no privileged intent.
+if os.environ.get("ENABLE_MEMBER_INTENT", "1").strip().lower() not in {
+        "0", "false", "no", "off"}:
     intents.members = True
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None,
                    case_insensitive=True)
@@ -78,7 +81,7 @@ SERVER_DISCORD_INVITE = "https://discord.gg/dgYqruDZx3"
 ROUTINE_CHANNEL_ID = int(os.environ.get("ROUTINE_CHANNEL_ID", "1345976335700328530"))
 DAILY_PROMPT_HOUR_UTC = 15          # 18:00 UTC+3 - after school, before dinner
 SESSION_NUDGE_HOUR_UTC = 16         # 19:00 UTC+3, an hour before either evening
-# Which days count is SESSIONS in odyssey_data.py: 2 = Wednesday, 6 = Sunday.
+# Which days count is SESSIONS in odyssey_data.py: 5 = Saturday, 6 = Sunday.
 
 def load_state():
     """Read saved profiles from disk. Missing or corrupt file just means a new world."""
@@ -149,9 +152,13 @@ def refresh_streak(player):
 # there ~150 times a day, which buried every real conversation. It now lives in
 # #event-announcements. #general is for humans (and the bot is also denied Send
 # Messages there, so a still-running old deployment can't spam it either).
-FLAVOUR_CHANNEL_ID = 1345976335700328530   # #event-announcements
-OCEAN_EVENT_MINUTES = 120                  # was 10
-RANDOM_EVENT_MINUTES = 180                 # was 30
+FLAVOUR_CHANNEL_ID = int(os.environ.get("FLAVOUR_CHANNEL_ID", "1345976335700328530"))
+# Once a day by default, not every two hours. Both loops read the env at import,
+# so the cadence can be retuned from the workflow without touching the code.
+OCEAN_EVENT_MINUTES = int(os.environ.get("OCEAN_EVENT_MINUTES", "1440"))
+RANDOM_EVENT_MINUTES = int(os.environ.get("RANDOM_EVENT_MINUTES", "1440"))
+LORE_ENABLED = os.environ.get("LORE_ENABLED", "1").strip().lower() not in {
+    "0", "false", "no", "off"}
 
 # ===== BUMP REMINDERS =====
 # A bot account cannot run another bot's command - Discord does not deliver bot
@@ -238,7 +245,8 @@ def start_background_loops():
     later loops were never started at all.
     """
     for loop in (ocean_events, update_weather, random_events, bump_reminders,
-                 routines, newcomer_watch, server_watch, autosave):
+                 routines, newcomer_watch, server_watch, autosave,
+                 companion_ship_log):
         if not loop.is_running():
             loop.start()
 
@@ -272,6 +280,8 @@ async def on_message(message):
 
 @tasks.loop(minutes=OCEAN_EVENT_MINUTES)
 async def ocean_events():
+    if not LORE_ENABLED:
+        return
     for guild in bot.guilds:
         channel = flavour_channel(guild)
         if channel:
@@ -353,6 +363,8 @@ async def routines():
 @tasks.loop(minutes=RANDOM_EVENT_MINUTES)
 async def random_events():
     """Trigger random world events"""
+    if not LORE_ENABLED:
+        return
     if random.random() < 0.5:  # coin flip every 3 hours
         for guild in bot.guilds:
             channel = flavour_channel(guild)
@@ -595,6 +607,22 @@ async def on_member_join(member):
         print(f"{member.display_name} arrived on {code}, invited by "
               f"{inviter} (their {total}th)")
     await wake_for_newcomer(member.display_name)
+
+    # A companion says hello. DMs can be closed, so this is best-effort and
+    # never blocks the join flow.
+    try:
+        await member.send(
+            f"⚓ Welcome aboard **Odyssey Lands**, {member.display_name}.\n\n"
+            "Three things and you're set:\n"
+            "1. Read **#rules**, then grab your tags in **#roles**\n"
+            "2. Say hi in **#introductions**\n"
+            f"3. Join the world — Java `{SERVER_JAVA_HOST}:{SERVER_JAVA_PORT}` · "
+            f"Bedrock `{SERVER_BEDROCK_HOST}` port `{SERVER_BEDROCK_PORT}`\n\n"
+            "The world sleeps when nobody is on it, so `/wake` brings it up. "
+            "`/guide` lists everything I can do. 🌊"
+        )
+    except (discord.Forbidden, discord.HTTPException):
+        pass
 
 
 # ===== COMMANDS =====
@@ -1128,6 +1156,36 @@ async def weather(ctx):
     embed.add_field(name="Conditions", value=weather_descriptions.get(weather_status, "Unknown"))
     await ctx.send(embed=embed)
 
+@bot.hybrid_command(name='events', description="What's coming up on the Odyssey Lands calendar")
+async def events_cmd(ctx):
+    """Upcoming Discord scheduled events, so the calendar is one command away."""
+    guild = ctx.guild
+    if guild is None:
+        await ctx.send("Events only work inside Odyssey Lands.")
+        return
+    try:
+        listed = await guild.fetch_scheduled_events(with_counts=True)
+    except (discord.Forbidden, discord.HTTPException):
+        listed = guild.scheduled_events
+    upcoming = sorted(
+        (e for e in listed if e.status != discord.EventStatus.completed),
+        key=lambda e: e.start_time,
+    )[:5]
+    if not upcoming:
+        await ctx.send("Nothing on the calendar yet — watch #event-announcements.")
+        return
+    embed = discord.Embed(
+        title="🗓️ Coming up on Odyssey Lands",
+        color=discord.Color.teal(),
+    )
+    for event in upcoming:
+        value = discord.utils.format_dt(event.start_time, style="F")
+        if event.description:
+            value += "\n" + event.description
+        embed.add_field(name=event.name, value=value[:1000], inline=False)
+    await ctx.send(embed=embed)
+
+
 @bot.hybrid_command(name='help_odyssey', description="Full Tidewarden command guide")
 async def help_odyssey(ctx):
     """Every command, with the prefix and slash names."""
@@ -1144,6 +1202,8 @@ async def help_odyssey(ctx):
     embed.add_field(name="🎣 SMP and server", value=(
         "`/start` — is the server online, and how to start it if not\n"
         "`/server` — addresses, ports and live status\n"
+        "`/wake` — press Start on the Aternos panel (5 min cooldown)\n"
+        "`/events` — what's coming up on the calendar\n"
         "`/roles` — the self-serve role menu\n"
         "`/guide` — this guide"
     ), inline=False)
@@ -1167,16 +1227,25 @@ async def help_odyssey(ctx):
         "`/pet [shop|adopt|info]` — pets and their bonuses"
     ), inline=False)
 
+    embed.add_field(name="🧭 Companion", value=(
+        "`/lore [topic]` — ask about districts, ranks, landmarks\n"
+        "`/onboard` — your three-step welcome checklist"
+    ), inline=False)
+
     embed.add_field(name="📊 Info", value=(
-        "`/inventory [@player]` · `/leaderboard` · `/weather`"
+        "`/inventory [@player]` · `/leaderboard` · `/weather`\n"
+        "`/vote` — where to vote, and your claim\n"
+        "`/recruits` — who has brought the most people here"
     ), inline=False)
 
     embed.add_field(name="📌 Notes", value=(
-        "• Coins and levels are saved between restarts.\n"
+        "• Profiles are written to the state file after every command. On the "
+        "free GitHub Actions setup that file resets each run; on an always-on "
+        "host it persists.\n"
         "• The ambient ocean events in #event-announcements are flavour only — "
         "no rewards are attached to them.\n"
-        "• Tidewarden cannot press Start on the Aternos panel; `/start` explains "
-        "who can."
+        "• `/wake` can press Start on the Aternos panel (five-minute cooldown). "
+        "Anyone with Aternos share access can also start it by hand."
     ), inline=False)
 
     await ctx.send(embed=embed)
@@ -1208,6 +1277,14 @@ odyssey_growth.register(bot, {
     "player": get_player_data,
 })
 
+# /lore, /onboard, the automatic checklist ticks and the weekly ship's log.
+companion_ship_log = odyssey_companion.register(bot, {
+    "guild_id": GUILD_ID,
+    "state": state_meta,
+    "save": save_state,
+    "routine_channel_id": ROUTINE_CHANNEL_ID,
+})
+
 
 async def setup_hook():
     """Registered before the gateway connects: load profiles, re-attach the role
@@ -1234,7 +1311,14 @@ async def setup_hook():
 
 async def run_budget_watchdog():
     """Stop cleanly before the next cron run starts, so two bots never answer the
-    same command. The old workflow ran 350 minutes on a 300-minute schedule."""
+    same command. The old workflow ran 350 minutes on a 300-minute schedule.
+
+    On an always-on host set RUN_BUDGET_MINUTES=0 to disable this: there is no
+    next cron run to race, and the process should simply keep running.
+    """
+    if RUN_BUDGET_MINUTES <= 0:
+        print("Run budget disabled - running until stopped.")
+        return
     await asyncio.sleep(RUN_BUDGET_MINUTES * 60)
     print(f"Run budget of {RUN_BUDGET_MINUTES} minutes reached — saving and stopping.")
     save_state()

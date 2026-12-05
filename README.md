@@ -1,7 +1,8 @@
 # odyssey-spirit-bot
 
 Tidewarden, the bot for the Odyssey Lands Discord: fishing, exploring, quests,
-levels, pets, self-serve roles, and a status check for the SMP.
+levels, pets, self-serve roles, a status check for the SMP, lore answers, an
+onboarding checklist, and a weekly ship's log.
 
 All 18 commands are hybrid, so `/fish` and `!fish` both work.
 
@@ -16,7 +17,9 @@ All 18 commands are hybrid, so `/fish` and `!fish` both work.
 | `DISCORD_TOKEN` | — | Required. |
 | `RUN_BUDGET_MINUTES` | `285` | How long the process may run before it saves and stops itself. |
 | `ODYSSEY_STATE_FILE` | `state/odyssey_state.json` | Where profiles are saved. |
-| `ROUTINE_CHANNEL_ID` | `#event-announcements` | Channel for the daily question and the Wednesday nudge. Never `#general`. |
+| `ROUTINE_CHANNEL_ID` | `#event-announcements` | Channel for the daily question and the Saturday nudge. Never `#general`. |
+| `LORE_ENABLED` | `1` | `0` silences the ambient ocean/weather feed, keeping the daily question and session nudge. |
+| `OCEAN_EVENT_MINUTES` / `RANDOM_EVENT_MINUTES` | `1440` / `1440` | Ambient lore cadence. 1440 = once a day. |
 | `SERVER_JAVA_HOST` / `SERVER_JAVA_PORT` | `odysseyland.aternos.me` / `56870` | Used by `/start` and `/server`. |
 | `SERVER_BEDROCK_HOST` / `SERVER_BEDROCK_PORT` | `odysseyland.aternos.me` / `19132` | Shown for Bedrock players. |
 | `SERVER_PANEL_URL` | `https://aternos.org/go/` | Link in `/start`. |
@@ -36,7 +39,7 @@ The bot keeps the server's rhythm itself, so nobody has to remember it:
 - **One question a day**, at 18:00 UTC+3, always the same hour. The questions
   rotate by day of the year through `WEEKLY_PROMPTS` in `odyssey_data.py`.
 - **A nudge an hour before each standing evening**, at 19:00 UTC+3, with the
-  address in it: Wednesday is the session, Sunday is build night. On those days
+  address in it: Saturday is the session, Sunday is build night. On those days
   the daily question carries a "tonight" line, so the day produces one
   notification rather than two. Which days, and both wordings, live in `SESSIONS`
   in `odyssey_data.py`.
@@ -71,3 +74,7 @@ The workflow runs the bot on a GitHub Actions runner every 5 hours with a
 file on a runner is per-run, so **coins reset each run until the bot is hosted
 somewhere always-on** — set `ODYSSEY_STATE_FILE` to a persistent path there and
 the same code keeps everything.
+
+For a step-by-step always-on setup (Railway, Fly.io, or any VPS with Docker), see
+[DEPLOY.md](DEPLOY.md). The `Dockerfile` in this repo mounts `/data` for the state
+file and sets `RUN_BUDGET_MINUTES=0` so the process does not stop itself.
