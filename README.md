@@ -4,7 +4,7 @@ Tidewarden, the bot for the Odyssey Lands Discord: fishing, exploring, quests,
 levels, pets, self-serve roles, a status check for the SMP, lore answers, an
 onboarding checklist, and a weekly ship's log.
 
-All 18 commands are hybrid, so `/fish` and `!fish` both work.
+Every command is hybrid, so `/fish` and `!fish` both work.
 
 - **Command guide:** [COMMANDS.md](COMMANDS.md) — also available in Discord as `/guide`.
 - **Running it:** `pip install -r requirements.txt`, set `DISCORD_TOKEN`, then
@@ -30,7 +30,7 @@ All 18 commands are hybrid, so `/fish` and `!fish` both work.
 | `NEWCOMER_POLL_MINUTES` | `2` | How often to look for a rising member count or a spent invite. |
 | `MC_CHAT_CHANNEL_ID` | `#mc-chat` | The channel whose topic carries the live status line. |
 | `STATUS_WATCH_MINUTES` | `5` | How often to ping the SMP, rewrite that topic, and notice it coming up. |
-| `ENABLE_MEMBER_INTENT` | unset | Set `1` **only after** enabling the Server Members intent in the Discord developer portal. Gets exact joins and invite attribution; the poll above covers it without. |
+| `ENABLE_MEMBER_INTENT` | `1` | On by default; set `0` to poll member_count instead of using the privileged intent. |
 
 ## Routines
 

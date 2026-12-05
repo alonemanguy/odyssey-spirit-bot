@@ -71,7 +71,7 @@ SERVER_JAVA_PORT = int(os.environ.get("SERVER_JAVA_PORT", "56870"))
 SERVER_BEDROCK_HOST = os.environ.get("SERVER_BEDROCK_HOST", "odysseyland.aternos.me")
 SERVER_BEDROCK_PORT = int(os.environ.get("SERVER_BEDROCK_PORT", "19132"))
 SERVER_PANEL_URL = os.environ.get("SERVER_PANEL_URL", "https://aternos.org/go/")
-SERVER_DISCORD_INVITE = "https://discord.gg/dgYqruDZx3"
+SERVER_DISCORD_INVITE = "https://discord.gg/fvbDtwzPWP"
 
 # ===== ROUTINES =====
 # The rhythm the bot keeps on its own: one question a day at a fixed hour, and a
@@ -212,6 +212,7 @@ def get_player_data(user_id):
                 "games_won": 0,
                 "quests_completed": 0,
                 "times_played": 0,
+                "treasures_found": 0,
             },
             "daily_bonus": 0,  # Track last bonus date
             "login_streak": 0,
@@ -222,7 +223,112 @@ def get_player_data(user_id):
         }
     player = player_data[user_id]
     refresh_streak(player)
+    _ensure_quests(player)
     return player
+
+
+# ===== PROGRESSION =====
+# Quests and achievements used to be decoration: nothing in the codebase ever
+# advanced or unlocked one. Every coin-earning command now calls record_activity,
+# which advances matching quests and unlocks achievements with their reward.
+
+def pet_bonus_for(player):
+    """Pet bonus including pet-level upgrades (2% per level)."""
+    base = PETS[player["pet"]]["bonus"] if player["pet"] else 1.0
+    return round(base + max(0, player.get("pet_level", 1) - 1) * 0.02, 3)
+
+
+def _achievement_met(player, key):
+    stats = player["stats"]
+    if key == "first_fish":      return stats["total_fish_caught"] >= 1
+    if key == "fish_master":     return stats["total_fish_caught"] >= 100
+    if key == "explorer":        return player["explored"] >= len(EXPLORE_LOCATIONS)
+    if key == "millionaire":     return stats["total_coins_earned"] >= 1_000_000
+    if key == "level_50":        return player["level"] >= 50
+    if key == "level_100":       return player["level"] >= 100
+    if key == "duelist":         return stats["duel_wins"] >= 10
+    if key == "pet_lover":       return bool(player["pet"])
+    if key == "quest_hero":      return stats["quests_completed"] >= 10
+    if key == "streak_warrior":  return player["login_streak"] >= 7
+    if key == "treasure_hunter": return stats.get("treasures_found", 0) >= 1
+    if key == "harbour_master":  return player["level"] >= 25
+    return False
+
+
+def _unlock_achievements(player):
+    unlocked = []
+    for key, info in ACHIEVEMENTS.items():
+        if key in player["achievements"] or not _achievement_met(player, key):
+            continue
+        player["achievements"].append(key)
+        player["balance"] += info["reward"]
+        player["stats"]["total_coins_earned"] += info["reward"]
+        unlocked.append(f"🏆 **{info['name']}** +{info['reward']} coins")
+    return unlocked
+
+
+def _progress_quests(player, kind, amount=1):
+    done = []
+    for quest_id, state in (player.get("quests") or {}).items():
+        if state.get("completed"):
+            continue
+        quest = next((q for q in QUESTS if q["id"] == quest_id), None)
+        if quest is None or quest["type"] != kind:
+            continue
+        state["progress"] = min(quest["target"], state.get("progress", 0) + amount)
+        if state["progress"] >= quest["target"]:
+            state["completed"] = True
+            done.append(quest["name"])
+    return done
+
+
+def record_activity(player, kind=None, amount=1, coins=0):
+    """Advance quests and achievements; return what changed for the reply."""
+    done = []
+    if coins:
+        done += _progress_quests(player, "coins", coins)
+    if kind:
+        done += _progress_quests(player, kind, amount)
+    return {"quests": done, "achievements": _unlock_achievements(player)}
+
+
+def add_progress(embed, result):
+    """Append quest/achievement changes to a response embed."""
+    lines = [f"✅ Quest ready: **{name}** — `/quest claim`"
+             for name in result.get("quests", [])]
+    lines += result.get("achievements", [])
+    if lines:
+        embed.add_field(name="Progress", value="\n".join(lines[:5]), inline=False)
+    return embed
+
+
+def grant_levels(player, gained):
+    """A level-up is its own quest event, so it needs to be counted."""
+    if gained:
+        return record_activity(player, "level", gained)
+    return {"quests": [], "achievements": []}
+
+
+# ===== WAGERS =====
+# Mini-games used to hand out coins for free. They now take a stake, so a win is
+# a payout and a loss is a real loss.
+DEFAULT_BET = 25
+MAX_BET = 1000
+
+
+def resolve_bet(player, bet):
+    """Take the stake from the player. Returns the amount, or None if short."""
+    try:
+        amount = int(bet) if bet is not None else DEFAULT_BET
+    except (TypeError, ValueError):
+        return None
+    amount = max(10, min(amount, MAX_BET))
+    if player["balance"] < amount:
+        return None
+    player["balance"] -= amount
+    return amount
+
+
 
 def get_guild_data(guild_name):
     if guild_name not in guild_data:
@@ -666,11 +772,7 @@ async def profile(ctx, member: discord.Member = None):
 async def fish(ctx):
     """Cast a line and catch fish!"""
     player = get_player_data(ctx.author.id)
-
-    # Pet bonus
-    pet_bonus = 1.0
-    if player['pet']:
-        pet_bonus = PETS[player['pet']]["bonus"]
+    pet_bonus = pet_bonus_for(player)
 
     if random.random() < 0.7:
         rarity_roll = random.random()
@@ -694,11 +796,17 @@ async def fish(ctx):
         player["stats"]["total_coins_earned"] += value
         player["stats"]["total_fish_caught"] += 1
 
-        # Level up check
+        levels = 0
         while player["xp"] >= player["xp_needed"]:
             player["xp"] -= player["xp_needed"]
             player["level"] += 1
             player["xp_needed"] = int(player["xp_needed"] * 1.15)
+            levels += 1
+
+        result = record_activity(player, "fish", 1, coins=value)
+        level_result = grant_levels(player, levels)
+        result["quests"] += level_result["quests"]
+        result["achievements"] += level_result["achievements"]
 
         embed = discord.Embed(
             title=f"Caught: {fish_type}",
@@ -714,8 +822,10 @@ async def fish(ctx):
             description="It got away. Cast again.",
             color=discord.Color.red()
         )
+        result = record_activity(player)
 
     embed.set_footer(text=f"Weather: {weather_status}")
+    add_progress(embed, result)
     await ctx.send(embed=embed)
 
 @bot.hybrid_command(name='explore', description="Explore an ocean location for coins and XP")
@@ -723,33 +833,47 @@ async def explore(ctx):
     """Explore mysterious locations!"""
     player = get_player_data(ctx.author.id)
     location = random.choice(EXPLORE_LOCATIONS)
-
-    pet_bonus = 1.0
-    if player['pet']:
-        pet_bonus = PETS[player['pet']]["bonus"]
+    pet_bonus = pet_bonus_for(player)
 
     reward = int(random.randint(location["reward"][0], location["reward"][1]) * pet_bonus)
     xp = int(location["xp"] * (1 + player['level'] / 10))
+
+    treasure = random.random() < 0.06
+    if treasure:
+        reward += 250
+        player["stats"]["treasures_found"] = player["stats"].get("treasures_found", 0) + 1
 
     player["balance"] += reward
     player["explored"] += 1
     player["xp"] += xp
     player["stats"]["total_coins_earned"] += reward
 
+    levels = 0
     while player["xp"] >= player["xp_needed"]:
         player["xp"] -= player["xp_needed"]
         player["level"] += 1
         player["xp_needed"] = int(player["xp_needed"] * 1.15)
+        levels += 1
+
+    result = record_activity(player, "explore", 1, coins=reward)
+    level_result = grant_levels(player, levels)
+    result["quests"] += level_result["quests"]
+    result["achievements"] += level_result["achievements"]
+
+    description = f"*{location['description']}*\n\n**Found {reward} coins!** | **+{xp} XP**"
+    if treasure:
+        description += "\n💎 **A hidden treasure!** +250 bonus coins."
 
     embed = discord.Embed(
         title=f"⛵ Explored {location['name']}! {location['emoji']}",
-        description=f"*{location['description']}*\n\n**Found {reward} coins!** | **+{xp} XP**",
+        description=description,
         color=discord.Color.green()
     )
     embed.add_field(name="Total Explorations", value=player["explored"])
     embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
     embed.add_field(name="Level", value=f"Lvl {player['level']} ({player['xp']}/{player['xp_needed']} XP)")
     embed.set_footer(text=f"Weather: {weather_status}")
+    add_progress(embed, result)
     await ctx.send(embed=embed)
 
 @bot.hybrid_command(name='daily', description="Claim your daily coins, streak bonus included")
@@ -777,6 +901,8 @@ async def daily(ctx):
     player["balance"] += total_bonus
     player["daily_bonus"] = datetime.now().isoformat()
 
+    result = record_activity(player, coins=total_bonus)
+
     embed = discord.Embed(
         title="Daily coins",
         description=f"**+{total_bonus}** ({base_bonus} base + {streak_bonus} streak)",
@@ -784,13 +910,17 @@ async def daily(ctx):
     )
     embed.add_field(name="Login Streak", value=f"🔥 {player['login_streak']} days", inline=True)
     embed.add_field(name="New Balance", value=f"🪙 {player['balance']}", inline=True)
+    add_progress(embed, result)
     await ctx.send(embed=embed)
 
 @bot.hybrid_command(name='duel', description="Duel another member for coins and XP")
 async def duel(ctx, opponent: discord.Member):
-    """Challenge someone to a duel!"""
+    """Challenge someone to a duel! The stake moves, it is not minted."""
     if opponent.bot:
         await ctx.send("Bots don't duel.")
+        return
+    if opponent.id == ctx.author.id:
+        await ctx.send("You can't duel yourself.")
         return
 
     challenger = get_player_data(ctx.author.id)
@@ -799,193 +929,269 @@ async def duel(ctx, opponent: discord.Member):
     challenger["stats"]["total_duels"] += 1
     opponent_data["stats"]["total_duels"] += 1
 
-    # Weighted by level
     challenger_power = challenger["level"] + random.randint(1, 20)
     opponent_power = opponent_data["level"] + random.randint(1, 20)
+    challenger_wins = challenger_power > opponent_power
 
-    if challenger_power > opponent_power:
-        reward = max(50, int(opponent_data["balance"] * 0.1))
-        challenger["balance"] += reward
-        challenger["stats"]["duel_wins"] += 1
-        challenger["xp"] += 50
+    winner, loser = (challenger, opponent_data) if challenger_wins else (opponent_data, challenger)
+    winner_member = ctx.author if challenger_wins else opponent
+    loser_member = opponent if challenger_wins else ctx.author
 
-        embed = discord.Embed(
-            title="⚔️ Duel Complete!",
-            description=f"🏆 {ctx.author.mention} defeated {opponent.mention}!",
-            color=discord.Color.green()
-        )
-        embed.add_field(name="Winner Rewards", value=f"**+{reward} coins** | **+50 XP**")
-    else:
-        reward = max(50, int(challenger["balance"] * 0.1))
-        opponent_data["balance"] += reward
-        opponent_data["stats"]["duel_wins"] += 1
-        opponent_data["xp"] += 50
+    # A real transfer: the stake leaves the loser. Nothing is created.
+    stake = min(max(50, int(loser["balance"] * 0.1)), loser["balance"])
+    loser["balance"] -= stake
+    winner["balance"] += stake
+    winner["stats"]["duel_wins"] += 1
+    winner["xp"] += 50
 
-        embed = discord.Embed(
-            title="⚔️ Duel Complete!",
-            description=f"🏆 {opponent.mention} defeated {ctx.author.mention}!",
-            color=discord.Color.red()
-        )
-        embed.add_field(name="Winner Rewards", value=f"**+{reward} coins** | **+50 XP**")
+    result = record_activity(winner, "duel_win", 1, coins=stake)
 
+    embed = discord.Embed(
+        title="⚔️ Duel Complete!",
+        description=f"🏆 {winner_member.mention} defeated {loser_member.mention}!",
+        color=discord.Color.green() if challenger_wins else discord.Color.red()
+    )
+    embed.add_field(name="Stake", value=f"**{stake} coins** to the winner | **+50 XP**")
+    embed.add_field(
+        name="Balance",
+        value=(f"{winner_member.display_name}: 🪙 {winner['balance']} · "
+               f"{loser_member.display_name}: 🪙 {loser['balance']}"),
+        inline=False)
+    add_progress(embed, result)
     await ctx.send(embed=embed)
 
-@bot.hybrid_command(name='blackjack', description="Play a hand of blackjack")
-async def blackjack(ctx):
-    """Play blackjack!"""
+@bot.hybrid_command(name='blackjack', description="Play a hand of blackjack (default bet 25)")
+async def blackjack(ctx, bet: int = None):
+    """Play blackjack with a real stake."""
     player = get_player_data(ctx.author.id)
+    stake = resolve_bet(player, bet)
+    if stake is None:
+        await ctx.send(f"You need at least {DEFAULT_BET} coins to play. `/daily` pays for itself.")
+        return
 
-    # Simple blackjack
     player_score = random.randint(10, 21)
     dealer_score = random.randint(10, 21)
-
     player["stats"]["games_played"] += 1
 
-    if player_score > 21:
-        embed = discord.Embed(title="♠️ Blackjack", description="❌ BUST! You lose!", color=discord.Color.red())
-    elif dealer_score > 21:
-        reward = random.randint(100, 300)
-        player["balance"] += reward
+    won = False
+    if player_score > dealer_score:
+        won = True
+        payout = stake * 2
+        player["balance"] += payout
         player["stats"]["games_won"] += 1
-        embed = discord.Embed(
-            title="♠️ Blackjack",
-            description=f"🏆 Dealer busts! You win **{reward} coins**!",
-            color=discord.Color.green()
-        )
-    elif player_score > dealer_score:
-        reward = random.randint(100, 300)
-        player["balance"] += reward
-        player["stats"]["games_won"] += 1
-        embed = discord.Embed(
-            title="♠️ Blackjack",
-            description=f"🏆 You win **{reward} coins**! ({player_score} vs {dealer_score})",
-            color=discord.Color.green()
-        )
+        description = f"🏆 You win **{payout} coins**! ({player_score} vs {dealer_score})"
+        color = discord.Color.green()
     elif player_score == dealer_score:
-        embed = discord.Embed(
-            title="♠️ Blackjack",
-            description=f"🤝 Push! You tie with the dealer! ({player_score})",
-            color=discord.Color.blue()
-        )
+        player["balance"] += stake
+        description = f"🤝 Push — stake returned. ({player_score})"
+        color = discord.Color.blue()
     else:
-        embed = discord.Embed(
-            title="♠️ Blackjack",
-            description=f"❌ Dealer wins! ({player_score} vs {dealer_score})",
-            color=discord.Color.red()
-        )
+        description = f"❌ Dealer wins. You lose **{stake} coins**. ({player_score} vs {dealer_score})"
+        color = discord.Color.red()
 
+    embed = discord.Embed(title="♠️ Blackjack", description=description, color=color)
+    embed.add_field(name="Stake", value=f"{stake} coins")
     embed.add_field(name="Your Score", value=player_score)
     embed.add_field(name="Dealer Score", value=dealer_score)
     embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
-
+    add_progress(embed, record_activity(player, "blackjack_win" if won else None))
     await ctx.send(embed=embed)
 
-@bot.hybrid_command(name='slots', description="Spin the slot machine")
-async def slots(ctx):
-    """Spin the slot machine!"""
+@bot.hybrid_command(name='slots', description="Spin the slot machine (default bet 25)")
+async def slots(ctx, bet: int = None):
+    """Spin the slot machine with a stake."""
     player = get_player_data(ctx.author.id)
+    stake = resolve_bet(player, bet)
+    if stake is None:
+        await ctx.send(f"You need at least {DEFAULT_BET} coins. `/daily` is free money.")
+        return
 
     symbols = ["🍎", "🍊", "🍋", "🎰", "💎", "👑"]
     spin = [random.choice(symbols) for _ in range(3)]
-
     player["stats"]["games_played"] += 1
 
-    embed = discord.Embed(title="🎰 SLOTS", description=f"**{spin[0]} | {spin[1]} | {spin[2]}**", color=discord.Color.gold())
-
+    multiplier = 0
     if spin[0] == spin[1] == spin[2]:
-        if spin[0] == "💎":
-            reward = 5000
-        elif spin[0] == "👑":
-            reward = 3000
-        else:
-            reward = 500
-
-        player["balance"] += reward
+        multiplier = 50 if spin[0] == "💎" else 30 if spin[0] == "👑" else 8
         player["stats"]["games_won"] += 1
-        embed.add_field(name="Result", value=f"🎉 JACKPOT! Won **{reward} coins**!")
-        embed.color = discord.Color.gold()
+        outcome = "🎉 JACKPOT!"
     elif spin[0] == spin[1] or spin[1] == spin[2]:
-        reward = 200
-        player["balance"] += reward
+        multiplier = 2
         player["stats"]["games_won"] += 1
-        embed.add_field(name="Result", value=f"✨ Two match! Won **{reward} coins**!")
-        embed.color = discord.Color.blue()
+        outcome = "✨ Two match!"
     else:
-        embed.add_field(name="Result", value="❌ No match. Better luck next time!")
-        embed.color = discord.Color.red()
+        outcome = "❌ No match."
 
+    payout = stake * multiplier
+    player["balance"] += payout
+    result_text = (f"{outcome} Won **{payout} coins**." if payout
+                   else f"{outcome} Lost **{stake} coins**.")
+
+    embed = discord.Embed(
+        title="🎰 SLOTS",
+        description=f"**{spin[0]} | {spin[1]} | {spin[2]}**",
+        color=discord.Color.gold() if payout else discord.Color.red())
+    embed.add_field(name="Result", value=result_text)
+    embed.add_field(name="Stake", value=f"{stake}")
     embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
-
+    add_progress(embed, record_activity(player))
     await ctx.send(embed=embed)
 
-@bot.hybrid_command(name='coin_flip', description="Flip a coin")
-async def coin_flip(ctx):
-    """Flip a coin!"""
+@bot.hybrid_command(name='coin_flip', description="Flip a coin (default bet 25)")
+async def coin_flip(ctx, bet: int = None):
+    """Flip a coin for a stake."""
     player = get_player_data(ctx.author.id)
-    amount = random.randint(10, 50)
-
+    stake = resolve_bet(player, bet)
+    if stake is None:
+        await ctx.send(f"You need at least {DEFAULT_BET} coins. `/daily` is free money.")
+        return
     player["stats"]["games_played"] += 1
 
     if random.random() < 0.5:
-        player["balance"] += amount
+        payout = stake * 2
+        player["balance"] += payout
         player["stats"]["games_won"] += 1
-        await ctx.send(f"🪙 Heads! You won **{amount} coins**! Balance: **{player['balance']}**")
+        description = f"🪙 **Heads!** You won **{payout} coins** (stake {stake})."
+        color = discord.Color.green()
     else:
-        await ctx.send(f"🪙 Tails! Better luck next time! Balance: **{player['balance']}**")
+        description = f"🪙 **Tails.** You lost **{stake} coins**."
+        color = discord.Color.red()
 
-@bot.hybrid_command(name='dice', description="Roll a die")
-async def dice(ctx):
-    """Roll the dice!"""
-    player = get_player_data(ctx.author.id)
-    roll = random.randint(1, 6)
-    reward = roll * 25
-
-    player["balance"] += reward
-    player["stats"]["games_played"] += 1
-    player["stats"]["games_won"] += 1
-
-    await ctx.send(f"🎲 You rolled a **{roll}**! Won **{reward} coins**! Balance: **{player['balance']}**")
-
-@bot.hybrid_command(name='roulette', description="Spin the roulette wheel")
-async def roulette(ctx):
-    """Spin the roulette wheel!"""
-    player = get_player_data(ctx.author.id)
-    prizes = [100, 50, 75, 25, 150, 10, 500, 200]
-    prize = random.choice(prizes)
-
-    player["balance"] += prize
-    player["stats"]["games_played"] += 1
-    if prize >= 150:
-        player["stats"]["games_won"] += 1
-
-    await ctx.send(f"🎡 Spin! You won **{prize} coins**! Balance: **{player['balance']}**")
-
-@bot.hybrid_command(name='quest', description="Show your active quests")
-async def quest(ctx):
-    """View and complete quests!"""
-    player = get_player_data(ctx.author.id)
-
-    if not player.get("quests"):
-        # Assign random quests
-        player["quests"] = {q["id"]: {"progress": 0, "completed": False} for q in random.sample(QUESTS, 3)}
-
-    embed = discord.Embed(title="📋 Active Quests", color=discord.Color.purple())
-
-    for quest_id, quest_data in player["quests"].items():
-        quest_info = next((q for q in QUESTS if q["id"] == quest_id), None)
-        if quest_info:
-            progress = quest_data.get("progress", 0)
-            target = quest_info["target"]
-            status = "✅ COMPLETED" if quest_data.get("completed") else f"{progress}/{target}"
-            embed.add_field(
-                name=quest_info["name"],
-                value=f"{quest_info['description']}\n💰 Reward: {quest_info['reward']} coins\nProgress: {status}",
-                inline=False
-            )
-
+    embed = discord.Embed(title="Coin flip", description=description, color=color)
+    embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
+    add_progress(embed, record_activity(player))
     await ctx.send(embed=embed)
 
-@bot.hybrid_command(name='pet', description="Browse, adopt or inspect pets")
+
+@bot.hybrid_command(name='dice', description="Roll a die (default bet 25, 4+ wins)")
+async def dice(ctx, bet: int = None):
+    """Roll the dice against a stake."""
+    player = get_player_data(ctx.author.id)
+    stake = resolve_bet(player, bet)
+    if stake is None:
+        await ctx.send(f"You need at least {DEFAULT_BET} coins. `/daily` is free money.")
+        return
+
+    roll = random.randint(1, 6)
+    player["stats"]["games_played"] += 1
+    won = roll >= 4
+    if won:
+        payout = stake * 2
+        player["balance"] += payout
+        player["stats"]["games_won"] += 1
+        description = f"🎲 Rolled **{roll}** — you win **{payout} coins**!"
+        color = discord.Color.green()
+    else:
+        description = f"🎲 Rolled **{roll}** — you lose **{stake} coins**."
+        color = discord.Color.red()
+
+    embed = discord.Embed(title="Dice", description=description, color=color)
+    embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
+    add_progress(embed, record_activity(player, "dice_win" if won else None))
+    await ctx.send(embed=embed)
+
+
+@bot.hybrid_command(name='roulette', description="Spin the roulette wheel (default bet 25)")
+async def roulette(ctx, bet: int = None):
+    """Spin the wheel with a stake."""
+    player = get_player_data(ctx.author.id)
+    stake = resolve_bet(player, bet)
+    if stake is None:
+        await ctx.send(f"You need at least {DEFAULT_BET} coins. `/daily` is free money.")
+        return
+
+    multiplier = random.choice([0, 0.5, 1, 1.5, 2, 3, 5])
+    payout = int(stake * multiplier)
+    player["balance"] += payout
+    player["stats"]["games_played"] += 1
+    if multiplier > 1:
+        player["stats"]["games_won"] += 1
+
+    if multiplier == 0:
+        description = f"🎡 No win. Lost **{stake} coins**."
+        color = discord.Color.red()
+    elif multiplier == 1:
+        description = "🎡 Break even — stake returned."
+        color = discord.Color.blue()
+    else:
+        description = f"🎡 **{multiplier}x!** Won **{payout} coins**."
+        color = discord.Color.green()
+
+    embed = discord.Embed(title="Roulette", description=description, color=color)
+    embed.add_field(name="Stake", value=f"{stake}")
+    embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
+    add_progress(embed, record_activity(player))
+    await ctx.send(embed=embed)
+
+def _ensure_quests(player):
+    """Keep three active quests, filling empty slots from the pool."""
+    quests = player.setdefault("quests", {})
+    pool = [q for q in QUESTS if q["id"] not in quests]
+    random.shuffle(pool)
+    while len(quests) < 3 and pool:
+        quest = pool.pop()
+        quests[quest["id"]] = {"progress": 0, "completed": False}
+    return quests
+
+
+@bot.hybrid_command(name='quest', description="Show your quests; '/quest claim' collects finished ones")
+async def quest(ctx, action: str = None):
+    """View, and claim, the three active quests."""
+    player = get_player_data(ctx.author.id)
+    quests = _ensure_quests(player)
+
+    if (action or "").lower() == "claim":
+        claimed, total = [], 0
+        for quest_id, quest_data in list(quests.items()):
+            if not quest_data.get("completed"):
+                continue
+            info = next((q for q in QUESTS if q["id"] == quest_id), None)
+            del quests[quest_id]
+            if info is None:
+                continue
+            total += info["reward"]
+            claimed.append(f"**{info['name']}** +{info['reward']}")
+            player["balance"] += info["reward"]
+            player["stats"]["total_coins_earned"] += info["reward"]
+            player["stats"]["quests_completed"] += 1
+
+        _ensure_quests(player)
+        result = record_activity(player)
+        if not claimed:
+            await ctx.send("Nothing to claim yet. Progress shows on `/quest`.")
+            return
+        embed = discord.Embed(
+            title="📋 Quests claimed",
+            description="\n".join(claimed) + f"\n\n**+{total} coins**",
+            color=discord.Color.green(),
+        )
+        embed.add_field(name="New quests", value="Three fresh ones are ready — `/quest`.", inline=False)
+        add_progress(embed, result)
+        await ctx.send(embed=embed)
+        return
+
+    embed = discord.Embed(title="📋 Active Quests", color=discord.Color.purple())
+    claimable = 0
+    for quest_id, quest_data in quests.items():
+        quest_info = next((q for q in QUESTS if q["id"] == quest_id), None)
+        if not quest_info:
+            continue
+        progress = quest_data.get("progress", 0)
+        if quest_data.get("completed"):
+            claimable += 1
+            status = "✅ ready — `/quest claim`"
+        else:
+            status = f"{progress}/{quest_info['target']}"
+        embed.add_field(
+            name=quest_info["name"],
+            value=f"{quest_info['description']}\n💰 {quest_info['reward']} coins · {status}",
+            inline=False,
+        )
+    if claimable:
+        embed.set_footer(text=f"{claimable} ready to claim")
+    await ctx.send(embed=embed)
+
+@bot.hybrid_command(name='pet', description="Browse, adopt, upgrade or inspect pets")
 async def pet(ctx, action=None, pet_name=None):
     """Manage your pet!"""
     player = get_player_data(ctx.author.id)
@@ -998,7 +1204,7 @@ async def pet(ctx, action=None, pet_name=None):
                 value=f"Cost: {pet_info['cost']} coins\nBonus: {int((pet_info['bonus']-1)*100)}%\nAbility: {pet_info['ability']}",
                 inline=False
             )
-        embed.add_field(name="Usage", value="!pet adopt [pet_name]", inline=False)
+        embed.add_field(name="Usage", value="`/pet adopt <name>` · `/pet upgrade`", inline=False)
         await ctx.send(embed=embed)
 
     elif action == "adopt" and pet_name:
@@ -1016,7 +1222,39 @@ async def pet(ctx, action=None, pet_name=None):
         player["pet"] = pet_name
         player["pet_level"] = 1
 
-        await ctx.send(f"Adopted {pet_info['name']} - {int((pet_info['bonus']-1)*100)}% bonus from now on.")
+        embed = discord.Embed(
+            title=f"Adopted {pet_info['name']}",
+            description=f"**{int((pet_info['bonus']-1)*100)}% bonus** from now on. `/pet upgrade` makes it stronger.",
+            color=discord.Color.purple(),
+        )
+        add_progress(embed, record_activity(player))
+        await ctx.send(embed=embed)
+
+    elif action == "upgrade":
+        if not player["pet"]:
+            await ctx.send("You don't have a pet yet. `/pet shop` has them.")
+            return
+        if player["pet_level"] >= 25:
+            await ctx.send("Your pet is already at the top level (25).")
+            return
+
+        cost = 250 * player["pet_level"]
+        if player["balance"] < cost:
+            await ctx.send(f"Upgrading to level {player['pet_level'] + 1} costs {cost}. "
+                           f"You have {player['balance']}.")
+            return
+
+        player["balance"] -= cost
+        player["pet_level"] += 1
+        embed = discord.Embed(
+            title=f"🐾 {PETS[player['pet']]['name']} is level {player['pet_level']}",
+            description=(f"Bonus is now **{int((pet_bonus_for(player)-1)*100)}%**. "
+                         f"Next upgrade: {250 * player['pet_level']} coins."),
+            color=discord.Color.purple(),
+        )
+        embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
+        add_progress(embed, record_activity(player))
+        await ctx.send(embed=embed)
 
     elif action == "info":
         if not player["pet"]:
@@ -1026,16 +1264,18 @@ async def pet(ctx, action=None, pet_name=None):
         pet_info = PETS[player["pet"]]
         embed = discord.Embed(
             title=f"🐾 Your Pet: {pet_info['name']}",
-            description=f"Level: {player['pet_level']}\nAbility: {pet_info['ability']}\nBonus: {int((pet_info['bonus']-1)*100)}%",
+            description=(f"Level: {player['pet_level']}\nAbility: {pet_info['ability']}\n"
+                         f"Bonus: {int((pet_bonus_for(player)-1)*100)}%"),
             color=discord.Color.purple()
         )
         await ctx.send(embed=embed)
 
     else:
         embed = discord.Embed(title="🐾 Pet Commands", description="""
-        !pet shop - Browse available pets
-        !pet adopt [name] - Adopt a pet
-        !pet info - View your pet info
+        `/pet shop` - Browse available pets
+        `/pet adopt <name>` - Adopt a pet
+        `/pet upgrade` - Spend coins to raise its bonus
+        `/pet info` - View your pet
         """, color=discord.Color.purple())
         await ctx.send(embed=embed)
 
@@ -1064,24 +1304,46 @@ async def achievements(ctx, member: discord.Member = None):
 
     await ctx.send(embed=embed)
 
+TITLE_COST = 250
+
+
 @bot.hybrid_command(name='title', description="Set the title shown on your profile")
 async def title(ctx, title_name=None):
-    """Set your title!"""
+    """Buy a title once, then equip it freely."""
     player = get_player_data(ctx.author.id)
+    owned = player.setdefault("titles", [])
 
     if title_name is None:
-        embed = discord.Embed(title="👑 Available Titles", color=discord.Color.gold())
-        for title_key, title_text in TITLES.items():
-            embed.add_field(name=title_key, value=title_text, inline=False)
-        embed.add_field(name="Usage", value="!title [title_name]", inline=False)
+        embed = discord.Embed(title="👑 Titles", color=discord.Color.gold())
+        for key, text in TITLES.items():
+            mark = "✅" if key in owned else f"{TITLE_COST} coins"
+            embed.add_field(name=f"{mark} · {text}", value=f"`{key}`", inline=False)
+        embed.add_field(name="Usage", value="`/title <name>` — the first equip costs coins, after that it's yours.", inline=False)
         await ctx.send(embed=embed)
-    else:
-        if title_name.lower() not in TITLES:
-            await ctx.send("No title by that name. `/title` lists them.")
-            return
+        return
 
-        player["active_title"] = TITLES[title_name.lower()]
-        await ctx.send(f"Title set: {player['active_title']}")
+    key = title_name.lower()
+    if key not in TITLES:
+        await ctx.send("No title by that name. `/title` lists them.")
+        return
+
+    bought = key not in owned
+    if bought:
+        if player["balance"] < TITLE_COST:
+            await ctx.send(f"That title costs {TITLE_COST} coins. You have {player['balance']}.")
+            return
+        player["balance"] -= TITLE_COST
+        owned.append(key)
+
+    player["active_title"] = TITLES[key]
+    suffix = f" (−{TITLE_COST} coins)" if bought else ""
+    embed = discord.Embed(
+        title="Title equipped",
+        description=f"{player['active_title']}{suffix}",
+        color=discord.Color.gold(),
+    )
+    embed.add_field(name="Balance", value=f"🪙 {player['balance']}")
+    await ctx.send(embed=embed)
 
 @bot.hybrid_command(name='leaderboard', description="Top 10 explorers by coins")
 async def leaderboard(ctx):
@@ -1217,14 +1479,16 @@ async def help_odyssey(ctx):
     ), inline=False)
 
     embed.add_field(name="🎰 Mini-games", value=(
-        "`/blackjack` · `/slots` · `/coin_flip` · `/dice` · `/roulette`"
+        "`/blackjack` · `/slots` · `/coin_flip` · `/dice` · `/roulette`\n"
+        "All take a stake (default 25) — `/dice 100` to raise it."
     ), inline=False)
 
     embed.add_field(name="🎯 Progression", value=(
         "`/quest` — your active quests\n"
+        "`/quest claim` — collect finished ones, get new ones\n"
         "`/achievements [@player]` — unlocked and locked\n"
-        "`/title [name]` — set your profile title\n"
-        "`/pet [shop|adopt|info]` — pets and their bonuses"
+        "`/title [name]` — titles cost 250 coins once\n"
+        "`/pet [shop|adopt|upgrade|info]` — pets and their bonuses"
     ), inline=False)
 
     embed.add_field(name="🧭 Companion", value=(

@@ -35,6 +35,9 @@ share access** can do that, not just staff.
 
 ## Mini-games
 
+Every game takes a stake (default **25**, `/dice 100` to change it). A win pays
+out, a loss is a real loss — none of them mint coins any more.
+
 `/blackjack` · `/slots` · `/coin_flip` · `/dice` · `/roulette`
 
 ## Progression
@@ -42,9 +45,14 @@ share access** can do that, not just staff.
 | Command | What it does |
 | --- | --- |
 | `/quest` | Your three active quests and their progress. |
+| `/quest claim` | Collect finished quests and rotate in three new ones. |
 | `/achievements [@player]` | Everything unlocked and everything still locked. |
-| `/title [name]` | Sets the title shown on your profile. `/title` alone lists them. |
-| `/pet` | `/pet shop` lists pets, `/pet adopt <name>` buys one, `/pet info` shows yours. |
+| `/title [name]` | Titles cost 250 coins the first time, then you own them. |
+| `/pet` | `/pet shop`, `/pet adopt <name>`, `/pet upgrade` (a coin sink), `/pet info`. |
+
+Quests advance from real actions: fish, explore, earn coins, win duels, win dice,
+win blackjack, gain levels. Achievements unlock automatically and pay their
+reward the moment they trigger.
 
 ## Companion
 

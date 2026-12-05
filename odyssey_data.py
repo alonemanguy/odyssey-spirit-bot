@@ -113,7 +113,7 @@ ACHIEVEMENTS = {
     "level_50": {"name": "Half Century", "description": "Reached level 50!", "reward": 2000},
     "level_100": {"name": "Legend", "description": "Reached level 100!", "reward": 10000},
     "duelist": {"name": "Duelist", "description": "Won 10 duels!", "reward": 800},
-    "guild_master": {"name": "Guild Master", "description": "Created a guild!", "reward": 1500},
+    "harbour_master": {"name": "Harbour Master", "description": "Reached level 25!", "reward": 1500},
     "pet_lover": {"name": "Pet Lover", "description": "Adopted a pet!", "reward": 300},
     "quest_hero": {"name": "Quest Hero", "description": "Completed 10 quests!", "reward": 1200},
     "streak_warrior": {"name": "Streak Warrior", "description": "7-day login streak!", "reward": 2000},
@@ -121,15 +121,18 @@ ACHIEVEMENTS = {
 }
 
 # ===== QUESTS SYSTEM =====
+# `type` is the exact event the quest listens to. record_activity() in
+# odyssey_bot.py advances a quest only when its type matches, so a "win 3 dice
+# rolls" quest is not satisfied by losing at blackjack.
 QUESTS = [
-    {"id": "catch_5", "name": "Catch 5 Fish", "description": "Catch 5 fish", "reward": 250, "type": "fishing", "target": 5},
-    {"id": "explore_3", "name": "Explore 3 Locations", "description": "Explore 3 different locations", "reward": 300, "type": "exploring", "target": 3},
-    {"id": "win_dice", "name": "Win 3 Dice Rolls", "description": "Win 3 dice rolls", "reward": 200, "type": "games", "target": 3},
+    {"id": "catch_5", "name": "Catch 5 Fish", "description": "Catch 5 fish", "reward": 250, "type": "fish", "target": 5},
+    {"id": "catch_20", "name": "Deckhand's Haul", "description": "Catch 20 fish", "reward": 600, "type": "fish", "target": 20},
+    {"id": "explore_3", "name": "Explore 3 Locations", "description": "Explore 3 locations", "reward": 300, "type": "explore", "target": 3},
+    {"id": "win_dice", "name": "Lucky Dice", "description": "Win 3 dice rolls", "reward": 200, "type": "dice_win", "target": 3},
     {"id": "earn_1k", "name": "Earn 1000 Coins", "description": "Earn 1000 coins total", "reward": 500, "type": "coins", "target": 1000},
-    {"id": "duel_win", "name": "Win a Duel", "description": "Win a duel against another player", "reward": 400, "type": "duels", "target": 1},
-    {"id": "level_up", "name": "Level Up", "description": "Reach next level", "reward": 300, "type": "level", "target": 1},
-    {"id": "blackjack_win", "name": "Blackjack Ace", "description": "Win a blackjack game", "reward": 350, "type": "games", "target": 1},
-    {"id": "mystery_box", "name": "Open Mystery Box", "description": "Open a mystery box", "reward": 450, "type": "items", "target": 1},
+    {"id": "duel_win", "name": "Win a Duel", "description": "Win a duel against another player", "reward": 400, "type": "duel_win", "target": 1},
+    {"id": "level_up", "name": "Level Up", "description": "Gain a level", "reward": 300, "type": "level", "target": 1},
+    {"id": "blackjack_win", "name": "Blackjack Ace", "description": "Win a blackjack game", "reward": 350, "type": "blackjack_win", "target": 1},
 ]
 
 # ===== PETS SYSTEM =====

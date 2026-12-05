@@ -305,5 +305,5 @@ def register(bot, cfg):
                 "permission. That's all you need - it doesn't hand over the account."
             ),
             inline=False)
-        embed.set_footer(text="I can't press Start myself: Aternos has no API and their terms forbid automating the site.")
+        embed.set_footer(text="`/wake` can press Start for you. Anyone with Aternos share access can too.")
         await ctx.send(embed=embed)
