@@ -1514,9 +1514,9 @@ async def help_odyssey(ctx):
     ), inline=False)
 
     embed.add_field(name="📌 Notes", value=(
-        "• Profiles are written to the state file after every command. On the "
-        "free GitHub Actions setup that file resets each run; on an always-on "
-        "host it persists.\n"
+        "• Profiles are written to the state file after every command and carried "
+        "between runs with the Actions cache. The cache starts empty after this "
+        "change, and GitHub evicts it if the bot is idle for about a week.\n"
         "• The ambient ocean events in #event-announcements are flavour only — "
         "no rewards are attached to them.\n"
         "• `/wake` can press Start on the Aternos panel (five-minute cooldown). "

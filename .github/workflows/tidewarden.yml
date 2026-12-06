@@ -23,6 +23,18 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Player profiles, recruit counts, vote/bump claims and streaks live in
+      # state/odyssey_state.json. Without this the file is recreated empty every
+      # 5-hour run, so every coin, level and leaderboard position vanished. The
+      # cache is free for a public repo and is much smaller than an artifact.
+      - name: Restore Tidewarden state
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: odyssey-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            odyssey-state-
+
       - name: Install dependencies
         run: pip install --no-cache-dir -r requirements.txt
 
@@ -42,3 +54,11 @@ jobs:
           RUN_BUDGET_MINUTES: "285"
         run: python odyssey_bot.py
         timeout-minutes: 290
+
+      # Runs even if the bot step fails, so a crash cannot throw the state away.
+      - name: Save Tidewarden state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: odyssey-state-${{ github.run_id }}-${{ github.run_attempt }}
