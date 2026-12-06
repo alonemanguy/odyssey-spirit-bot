@@ -56,6 +56,17 @@ VOTE_SITES = [
     ("top.gg", "https://top.gg/servers/1345963951724171364/vote", ""),
 ]
 
+# Listing bots a human has to invoke. A bot account cannot run another bot's
+# command, and DISBOARD forbids auto-bumping, so the reminder and /bumped both
+# name the same four commands. DISBOARD is first because it is the one that
+# actually sends traffic; the rest are cheap extra listings.
+BUMP_BOTS = [
+    ("DISBOARD", "/bump"),
+    ("Discadia", "/bump"),
+    ("D-ify", "/bump"),
+    ("DiscordHome (DH Bump)", "dh!bump"),
+]
+
 # ===== SELF-SERVE ROLE MENUS =====
 # ~38 assignable roles is far past the 25-option and 25-button limits, so the
 # menus are grouped by what a role is actually for. Every option is a role ID

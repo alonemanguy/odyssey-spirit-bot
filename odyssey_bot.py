@@ -20,6 +20,7 @@ from odyssey_data import (
     WEATHER_TYPES,
     SESSIONS,
     WEEKLY_PROMPTS,
+    BUMP_BOTS,
 )
 
 import odyssey_aternos
@@ -168,12 +169,6 @@ LORE_ENABLED = os.environ.get("LORE_ENABLED", "1").strip().lower() not in {
 BUMP_CHANNEL_ID = 1472965935571664969      # #📣-bump
 BUMP_REMINDER_MINUTES = 120               # DISBOARD's own cooldown
 BUMP_QUIET_HOURS_UTC = (22, 5)            # no pings 01:00-07:59 UTC+3
-BUMP_BOTS = [
-    ("DISBOARD", "/bump"),
-    ("Discadia", "/bump"),
-    ("D-ify", "/bump"),
-    ("DiscordHome (DH Bump)", "dh!bump"),
-]
 
 
 def flavour_channel(guild):
@@ -541,11 +536,14 @@ async def bump_reminders():
 
     # Plain text on purpose: @everyone is denied Embed Links in #📣-bump,
     # so an embed would fail there while the Bot role's Send Messages still works.
-    lines = "\n".join(f"**{name}** - `{command}`" for name, command in BUMP_BOTS)
+    optional = ", ".join(f"{name} `{command}`" for name, command in BUMP_BOTS[1:])
     message = (
-        "**Bump time.** Four commands, about 15 seconds:\n"
-        f"{lines}\n"
-        "A bot can't run these - you can. This is what keeps the server in the listings."
+        "**Bump, please — it is the whole ad budget.**\n"
+        f"1. **{BUMP_BOTS[0][0]}** - `{BUMP_BOTS[0][1]}` (this is the one that sends traffic)\n"
+        f"2. Optional, ~10s: {optional}\n"
+        f"Then run `/bumped` here for {odyssey_growth.BUMP_REWARD_COINS} coins "
+        f"(up to {odyssey_growth.BUMP_DAILY_CAP}x a day).\n"
+        "_A bot can't press these for you — that is the one thing only a human can do._"
     )
     try:
         await channel.send(message)
@@ -712,6 +710,16 @@ async def on_member_join(member):
         inviter, code, total = credit
         print(f"{member.display_name} arrived on {code}, invited by "
               f"{inviter} (their {total}th)")
+        odyssey_growth.reward_recruiter(get_player_data(inviter.id))
+        save_state()
+        try:
+            await inviter.send(
+                f"🎉 **{member.display_name}** joined on your invite — that's "
+                f"**{total}** you've brought aboard.\n"
+                f"**+{odyssey_growth.RECRUIT_REWARD_COINS} coins, "
+                f"+{odyssey_growth.RECRUIT_REWARD_XP} xp.** `/recruits` has the board.")
+        except (discord.Forbidden, discord.HTTPException):
+            pass
     await wake_for_newcomer(member.display_name)
 
     # A companion says hello. DMs can be closed, so this is best-effort and
@@ -1499,7 +1507,10 @@ async def help_odyssey(ctx):
     embed.add_field(name="📊 Info", value=(
         "`/inventory [@player]` · `/leaderboard` · `/weather`\n"
         "`/vote` — where to vote, and your claim\n"
-        "`/recruits` — who has brought the most people here"
+        "`/bumped` — claim coins after bumping the listings\n"
+        "`/recruits` — who has brought the most people here\n"
+        "_Bump or invite and you earn coins: +200 per bump (3/day), "
+        "+500 per recruited member._"
     ), inline=False)
 
     embed.add_field(name="📌 Notes", value=(

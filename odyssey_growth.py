@@ -16,11 +16,24 @@ from datetime import datetime, timedelta, timezone
 
 import discord
 
-from odyssey_data import VOTE_SITES
+from odyssey_data import BUMP_BOTS, VOTE_SITES
 
 VOTE_REWARD_COINS = 250
 VOTE_REWARD_XP = 25
 VOTE_CLAIM_HOURS = 12
+
+# Bumping is the only free advertising that compounds, and only a human can do
+# it. DISBOARD's own cooldown is 2 hours, so the claim window matches it; the
+# daily cap stops one person farming the economy by spamming all four bots.
+BUMP_REWARD_COINS = 200
+BUMP_REWARD_XP = 20
+BUMP_CLAIM_HOURS = 2
+BUMP_DAILY_CAP = 3
+
+# A recruited member is worth far more than a bump, so the reward is bigger and
+# is paid only when Discord's invite-use diff actually credits someone.
+RECRUIT_REWARD_COINS = 500
+RECRUIT_REWARD_XP = 50
 
 
 def _add_xp(player, amount):
@@ -30,6 +43,27 @@ def _add_xp(player, amount):
         player["xp"] -= player["xp_needed"]
         player["level"] += 1
         player["xp_needed"] = int(player["xp_needed"] * 1.15)
+
+
+def _recent(timestamps, now, hours):
+    """Keep the claims inside the window, as (datetime, raw string) pairs."""
+    cutoff = now - timedelta(hours=hours)
+    kept = []
+    for raw in timestamps or []:
+        try:
+            when = datetime.fromisoformat(raw)
+        except (TypeError, ValueError):
+            continue
+        if when > cutoff:
+            kept.append((when, raw))
+    return kept
+
+
+def reward_recruiter(player):
+    """Pay the inviter once a join has actually been attributed."""
+    player["balance"] += RECRUIT_REWARD_COINS
+    player["stats"]["total_coins_earned"] += RECRUIT_REWARD_COINS
+    _add_xp(player, RECRUIT_REWARD_XP)
 
 
 async def snapshot(guild, meta, save):
@@ -122,6 +156,50 @@ def register(bot, cfg):
             f"Next claim in {VOTE_CLAIM_HOURS}h.")
         lines.append("_This claim doesn't check that you voted — I can't see the vote "
                      "sites. It's on your honour._")
+        await ctx.send("\n".join(lines))
+
+    @bot.hybrid_command(name="bumped", description="Claim coins for bumping the server on the listing sites")
+    async def bumped_cmd(ctx):
+        """Honour-system claim, capped so it can't be farmed."""
+        player = cfg["player"](ctx.author.id)
+        claims = cfg["state"].setdefault("bump_claims", {})
+        key = str(ctx.author.id)
+        now = datetime.now(timezone.utc)
+        recent = _recent(claims.get(key), now, 24)
+        claims[key] = [raw for _, raw in recent]
+
+        lines = ["**Bump the server, then claim here.**"]
+        for name, command in BUMP_BOTS:
+            lines.append(f"• **{name}** — `{command}`")
+
+        if len(recent) >= BUMP_DAILY_CAP:
+            lines.append(
+                f"\nDaily cap reached ({BUMP_DAILY_CAP}/{BUMP_DAILY_CAP}). "
+                "It resets as your oldest claim ages out, 24h after you made it.")
+            await ctx.send("\n".join(lines))
+            return
+
+        last = max((when for when, _ in recent), default=None)
+        if last is not None:
+            ready_at = last + timedelta(hours=BUMP_CLAIM_HOURS)
+            if ready_at > now:
+                minutes = int((ready_at - now).total_seconds()) // 60
+                lines.append(f"\nAlready claimed. Next claim in {minutes}m.")
+                await ctx.send("\n".join(lines))
+                return
+
+        player["balance"] += BUMP_REWARD_COINS
+        player["stats"]["total_coins_earned"] += BUMP_REWARD_COINS
+        _add_xp(player, BUMP_REWARD_XP)
+        claims[key].append(now.isoformat())
+        cfg["save"]()
+
+        left_today = BUMP_DAILY_CAP - len(claims[key])
+        lines.append(
+            f"\n**+{BUMP_REWARD_COINS} coins, +{BUMP_REWARD_XP} xp.** "
+            f"{left_today} claim(s) left today.")
+        lines.append("_I can't see the listing sites, so this is on your honour — "
+                     "if you haven't bumped yet, do it now._")
         await ctx.send("\n".join(lines))
 
     @bot.hybrid_command(name="recruits", description="Who has brought the most people here")
