@@ -35,11 +35,6 @@ jobs:
           # fine - /wake then just explains the panel link instead.
           ATERNOS_SESSION: ${{ secrets.ATERNOS_SESSION }}
           ATERNOS_SERVER: ${{ secrets.ATERNOS_SERVER }}
-          # Optional: when this runner's address is turned away by Aternos's
-          # Cloudflare, route the start call through the Worker in
-          # cloudflare/wake-relay.js instead.
-          ATERNOS_WAKE_URL: ${{ secrets.ATERNOS_WAKE_URL }}
-          ATERNOS_WAKE_SECRET: ${{ secrets.ATERNOS_WAKE_SECRET }}
           # Turn on the Server Members intent in the Discord developer portal
           # FIRST, then add this repository variable, or the bot cannot log in.
           ENABLE_MEMBER_INTENT: ${{ vars.ENABLE_MEMBER_INTENT }}

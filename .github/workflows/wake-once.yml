@@ -25,7 +25,5 @@ jobs:
         env:
           ATERNOS_SESSION: ${{ secrets.ATERNOS_SESSION }}
           ATERNOS_SERVER: ${{ secrets.ATERNOS_SERVER }}
-          ATERNOS_WAKE_URL: ${{ secrets.ATERNOS_WAKE_URL }}
-          ATERNOS_WAKE_SECRET: ${{ secrets.ATERNOS_WAKE_SECRET }}
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
         run: python wake_once.py

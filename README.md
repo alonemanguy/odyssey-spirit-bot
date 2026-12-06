@@ -25,8 +25,6 @@ Every command is hybrid, so `/fish` and `!fish` both work.
 | `SERVER_PANEL_URL` | `https://aternos.org/go/` | Link in `/start`. |
 | `ATERNOS_SESSION` | — | Cookie from a signed-in browser. Presses Start when a newcomer arrives. Unset = that feature stays quiet. |
 | `ATERNOS_SERVER` | — | The short server id from the panel URL. Pair with the cookie. |
-| `ATERNOS_WAKE_URL` | — | Optional. A Cloudflare Worker relay (`cloudflare/wake-relay.js`) for hosts whose IP Aternos blocks. |
-| `ATERNOS_WAKE_SECRET` | — | Optional. Shared secret the relay expects. Pair with the URL. |
 | `ATERNOS_COOLDOWN_SECONDS` | `300` | Minimum gap between start requests. |
 | `BOOT_NOTICE_CHANNEL_ID` | `#event-announcements` | Where "bringing the server up" is posted. |
 | `NEWCOMER_POLL_MINUTES` | `2` | How often to look for a rising member count or a spent invite. |

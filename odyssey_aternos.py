@@ -31,11 +31,6 @@ to the state file:
     ATERNOS_SESSION  the ATERNOS_SESSION cookie of a browser that is signed in
     ATERNOS_SERVER   the short server id from the panel URL
 
-Optional, for hosts whose IPs Aternos turns away (GitHub Actions):
-
-    ATERNOS_WAKE_URL     a Cloudflare Worker relay (see cloudflare/wake-relay.js)
-    ATERNOS_WAKE_SECRET  the shared secret that relay expects
-
 When the cookie expires, `request_start()` raises AternosError with a message
 the bot can show in the channel, rather than failing silently.
 """
@@ -114,23 +109,12 @@ def _sec_pair():
     return key, value
 
 
-def relay_configured():
-    """True when a Cloudflare Worker relay is set up for runner hosts."""
-    return bool(os.environ.get("ATERNOS_WAKE_URL", "").strip()) \
-        and bool(os.environ.get("ATERNOS_WAKE_SECRET", "").strip())
-
-
 async def request_start():
     """Ask the panel to start the server.
 
     Returns {"started": bool, "already": bool, "message": str}. "already" covers
     the harmless cases - it is up, it is already starting, or we asked moments
     ago - so a caller can stay quiet about those.
-
-    When ATERNOS_WAKE_URL and ATERNOS_WAKE_SECRET are set, the call goes through
-    that relay instead of from this machine. The relay exists for GitHub's
-    runners, whose IPs Aternos's Cloudflare front door turns away even with a
-    valid cookie; the Worker makes the same call from Cloudflare's own network.
     """
     global _last_request_at
 
@@ -143,35 +127,6 @@ async def request_start():
                 "message": f"asked {COOLDOWN_SECONDS - waiting}s ago"}
 
     server_id = os.environ["ATERNOS_SERVER"]
-    _last_request_at = time.monotonic()
-
-    if relay_configured():
-        payload = await _start_via_relay(server_id)
-    else:
-        payload = await _start_direct(server_id)
-    return _interpret(payload)
-
-
-def _interpret(payload):
-    """Turn the panel's JSON body into the result dict."""
-    data = payload.get("data") or {}
-    status = str(data.get("status") or "").lower()
-    # The panel's own "error" field is the unhelpful "Sorry, an error occured!"
-    # even when data.status says the server is simply already up, so status wins.
-    message = str(data.get("message") or "")
-    error = str(payload.get("error") or "")
-
-    if payload.get("success") and status not in _ALREADY:
-        return {"started": True, "already": False, "message": message}
-    if status in _ALREADY or any(word in message.lower() for word in _ALREADY):
-        return {"started": False, "already": True, "message": message or status}
-    if status or error:
-        raise AternosError(message or error or f"the panel answered status {status}")
-    raise AternosError("the panel refused the start")
-
-
-async def _start_direct(server_id):
-    """POST straight to the panel, from whatever IP this process runs on."""
     key, value = _sec_pair()
     cookies = {
         "ATERNOS_SESSION": _cookie_value(os.environ["ATERNOS_SESSION"]),
@@ -179,6 +134,7 @@ async def _start_direct(server_id):
         f"ATERNOS_SEC_{key}": value,
     }
     params = {"TOKEN": _AJAX_TOKENS[0], "SEC": f"{key}:{value}", "SERVER": server_id}
+    _last_request_at = time.monotonic()
 
     try:
         async with AsyncSession(impersonate=IMPERSONATE, timeout=TIMEOUT) as http:
@@ -198,6 +154,7 @@ async def _start_direct(server_id):
             # the call itself also fails.
             page_blocked = response.status_code != 200 and any(
                 marker in page.lower() for marker in _INTERSTITIAL)
+            page_status = response.status_code
 
             started = await http.post(
                 f"{PANEL}/ajax/server/start",
@@ -213,49 +170,30 @@ async def _start_direct(server_id):
         raise AternosError(f"could not reach aternos.org ({type(exc).__name__})") from exc
 
     try:
-        return json.loads(body)
+        payload = json.loads(body)
     except ValueError:
         if page_blocked:
             raise AternosError(
-                "the panel turned the request away before the server heard it - "
-                "this host's address is blocked, so set ATERNOS_WAKE_URL to the "
-                "Cloudflare relay") from None
+                "the panel turned the request away before the server heard it "
+                "(Cloudflare blocks GitHub's runner addresses)") from None
         raise AternosError(
             f"the panel answered {start_status} with something that is not "
             "JSON - the session cookie has probably expired") from None
 
+    data = payload.get("data") or {}
+    status = str(data.get("status") or "").lower()
+    # The panel's own "error" field is the unhelpful "Sorry, an error occured!"
+    # even when data.status says the server is simply already up, so status wins.
+    message = str(data.get("message") or "")
+    error = str(payload.get("error") or "")
 
-async def _start_via_relay(server_id):
-    """Ask a Cloudflare Worker to make the panel call from its own network."""
-    body = json.dumps({
-        "server": server_id,
-        "session": _cookie_value(os.environ["ATERNOS_SESSION"]),
-    })
-    url = os.environ["ATERNOS_WAKE_URL"].strip()
-    secret = os.environ["ATERNOS_WAKE_SECRET"].strip()
-
-    try:
-        async with AsyncSession(impersonate=IMPERSONATE, timeout=TIMEOUT) as http:
-            response = await http.post(
-                url,
-                headers={"Authorization": f"Bearer {secret}",
-                         "Content-Type": "application/json"},
-                data=body,
-            )
-            text = response.text or ""
-            status = response.status_code
-    except RequestsError as exc:
+    if payload.get("success") and status not in _ALREADY:
+        return {"started": True, "already": False, "message": message}
+    if status in _ALREADY or any(word in message.lower() for word in _ALREADY):
+        return {"started": False, "already": True, "message": message or status}
+    if status or error:
+        raise AternosError(message or error or f"the panel answered status {status}")
+    if page_status != 200:
         raise AternosError(
-            f"could not reach the wake relay ({type(exc).__name__})") from exc
-
-    try:
-        envelope = json.loads(text)
-    except ValueError:
-        raise AternosError(
-            f"the wake relay answered {status} with something that is not JSON") from None
-
-    payload = envelope.get("aternos")
-    if not isinstance(payload, dict):
-        detail = envelope.get("error") or envelope.get("raw") or envelope.get("status")
-        raise AternosError(f"the wake relay could not start it: {detail}")
-    return payload
+            f"the panel refused the start (page answered {page_status})")
+    raise AternosError("the panel refused the start")
