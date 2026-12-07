@@ -387,7 +387,9 @@ LORE_TOPICS = {
         "text": (
             "**The week:** Saturday is the Expedition session, Sunday is build night, "
             "both at 8pm UTC+3. `/events` shows the live calendar, and the bot posts "
-            "a nudge an hour before each one."
+            "a nudge an hour before each one. Monthly Harbour meeting: first Saturday, "
+            "20:00 UTC+3, 20 minutes at spawn after the session (what changed, what's "
+            "next, your questions)."
         ),
     },
     "rules": {
