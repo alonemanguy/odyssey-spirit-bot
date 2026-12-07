@@ -2,8 +2,6 @@ import asyncio
 import json
 import os
 import random
-import socket
-import struct
 from datetime import datetime, timezone
 
 import discord
