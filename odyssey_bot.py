@@ -164,11 +164,12 @@ LORE_ENABLED = os.environ.get("LORE_ENABLED", "1").strip().lower() not in {
 # ===== BUMP REMINDERS =====
 # A bot account cannot run another bot's command - Discord does not deliver bot
 # messages to other bots' command handlers - and DISBOARD's guidelines forbid
-# auto-bumping outright. So Tidewarden cannot press these four for you. What it
-# can do is make sure the nudge lands every 2 hours instead of never.
+# auto-bumping outright. Four nudges a day in a quiet channel were ignored, so the
+# reminder is now ONE ping a day at peak time to people who opted into Bump Crew.
 BUMP_CHANNEL_ID = 1472965935571664969      # #📣-bump
-BUMP_REMINDER_MINUTES = 120               # DISBOARD's own cooldown
-BUMP_QUIET_HOURS_UTC = (22, 5)            # no pings 01:00-07:59 UTC+3
+BUMP_ROLE_ID = 1579478324088934470         # Bump Crew (self-serve in #roles)
+BUMP_REMINDER_MINUTES = 30                 # tick often enough to catch the hour
+BUMP_PING_HOUR_UTC = 16                    # 19:00 UTC+3, just before the evening
 
 
 def flavour_channel(guild):
@@ -521,13 +522,12 @@ async def random_events():
 
 @tasks.loop(minutes=BUMP_REMINDER_MINUTES)
 async def bump_reminders():
-    """Nudge a human to run the listing bots' bump commands (bots can't)."""
-    start, end = BUMP_QUIET_HOURS_UTC
-    hour = datetime.now(timezone.utc).hour
-    if start > end:
-        if hour >= start or hour < end:
-            return
-    elif start <= hour < end:
+    """One daily ping at peak time, and only to people who opted in."""
+    now = datetime.now(timezone.utc)
+    if now.hour != BUMP_PING_HOUR_UTC:
+        return
+    today = now.date().isoformat()
+    if state_meta.get("last_bump_ping") == today:
         return
 
     channel = bot.get_channel(BUMP_CHANNEL_ID)
@@ -538,15 +538,17 @@ async def bump_reminders():
     # so an embed would fail there while the Bot role's Send Messages still works.
     optional = ", ".join(f"{name} `{command}`" for name, command in BUMP_BOTS[1:])
     message = (
-        "**Bump, please — it is the whole ad budget.**\n"
+        f"<@&{BUMP_ROLE_ID}> **Daily bump — about 15 seconds.**\n"
         f"1. **{BUMP_BOTS[0][0]}** - `{BUMP_BOTS[0][1]}` (this is the one that sends traffic)\n"
-        f"2. Optional, ~10s: {optional}\n"
-        f"Then run `/bumped` here for {odyssey_growth.BUMP_REWARD_COINS} coins "
-        f"(up to {odyssey_growth.BUMP_DAILY_CAP}x a day).\n"
-        "_A bot can't press these for you — that is the one thing only a human can do._"
+        f"2. Optional: {optional}\n"
+        f"Then `/bumped` here for {odyssey_growth.BUMP_REWARD_COINS} coins. "
+        f"One ping a day — grab **Bump Crew** in #roles if you want to be called.\n"
+        "_A bot can't press these for you; that is the one thing only a human can do._"
     )
     try:
         await channel.send(message)
+        state_meta["last_bump_ping"] = today
+        save_state()
     except discord.HTTPException:
         pass
 

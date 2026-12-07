@@ -72,8 +72,9 @@ BUMP_BOTS = [
 # menus are grouped by what a role is actually for. Every option is a role ID
 # that already exists in the guild.
 ROLE_MENUS = [
-    ("pings", "🔔 Pings — what should be able to ping you?", 3, [
+    ("pings", "🔔 Pings — what should be able to ping you?", 4, [
         (1472609658253607012, "📢 Event Pings", "Build nights, expeditions, movie nights"),
+        (1579478324088934470, "📣 Bump Crew", "One daily ping to bump the server listings"),
         (1472612132590981342, "🛒 Trading Pings", "Shop restocks and trade posts"),
         (1472612403039568041, "🎁 Giveaway Pings", "Giveaways only"),
         (1472612628634533939, "🎤 VC Enjoyer", "Someone hops into voice chat"),
