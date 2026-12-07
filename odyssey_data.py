@@ -263,7 +263,7 @@ LORE_TOPICS = {
         ),
     },
     "first light": {
-        "keywords": ["first light", "harbour", "harbor", "spawn", "start", "landing"],
+        "keywords": ["first light", "harbour", "harbor", "spawn", "landing"],
         "text": (
             "**First Light — The Harbour.** The welcoming centre of the community: "
             "orientation, trade, and the first view of the sea. The Harbour of First "
@@ -343,6 +343,43 @@ LORE_TOPICS = {
             "• Abyssal Star Chart — `678, -288`\n"
             "• Reach Waystation — `558, -324`\n\n"
             "In game, `/sites`, `/districts` and `/relics` list the rest."
+        ),
+    },
+    "the archivist": {
+        "keywords": ["archivist", "archive", "library", "far shore", "keeper", "record"],
+        "text": (
+            "**The Archivist — keeper of the far shore.** At the archive of the drowned "
+            "coast (`722, -684`), the Archivist keeps what survived the old world. The "
+            "listing calls them 'the record at the far shore' — the older counterpart to "
+            "the Expedition Ledger, which now writes itself wherever a player charts a "
+            "landmark. `/lore relics` for what is kept there."
+        ),
+    },
+    "relics": {
+        "keywords": ["relic", "relics", "tideglass", "coral crown", "star chart"],
+        "text": (
+            "**The three relics.** Buried in the Deep Current and carryable home: the "
+            "**Tideglass Compass** (`546, -270`), the **Coral Crown** (`462, -348`), and "
+            "the **Abyssal Star Chart** (`678, -288`). A compass to navigate, a crown to "
+            "rule, a star chart to look beyond the coast. `/relics` marks where to dig."
+        ),
+    },
+    "the bell": {
+        "keywords": ["bell", "low water", "low tide", "submerged"],
+        "text": (
+            "**The Bell Beneath the Tide** (`616, -363`). A submerged bell beside the "
+            "Drowned Ruins, reached by a stair and a bell buoy. It only rings at low "
+            "water — the old coast keeps its own time, and you have to wait for the tide "
+            "to hear it."
+        ),
+    },
+    "the landing": {
+        "keywords": ["landing", "spawn", "start", "starting out", "where do i start"],
+        "text": (
+            "**The Landing** (`566, -470`) is the preserved spawn heart: the original "
+            "arrival point. Everything already built belongs to somebody, so leave it "
+            "standing. The Harbour of First Light is 250 blocks south-east. New arrivals "
+            "get bread, torches, stone tools, planks and a bed from the welcome datapack."
         ),
     },
     "events": {
