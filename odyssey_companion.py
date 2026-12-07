@@ -167,6 +167,21 @@ def register(bot, cfg):
             return
         if mark(message.author.id, "intro"):
             await maybe_congratulate(message.author)
+        text = (message.content or "").lower()
+        for key, label in (
+            ("reddit", "Reddit"),
+            ("disboard", "DISBOARD"),
+            ("top.gg", "top.gg"),
+            ("smp searcher", "SMP Searcher"),
+            ("planet minecraft", "Planet Minecraft"),
+            ("friend", "friend"),
+            ("youtube", "YouTube/Shorts"),
+            ("tiktok", "TikTok"),
+        ):
+            if key in text:
+                state.setdefault("join_sources", {})[str(message.author.id)] = label
+                save()
+                break
 
     @bot.listen("on_command_completion")
     async def on_played(ctx):
@@ -248,6 +263,15 @@ def register(bot, cfg):
                 inline=False,
             )
         embed.set_footer(text="Post in #builds or #screenshots to fill next week's log.")
+        builds = guild.get_channel(BUILDS_CHANNEL_ID)
+        if builds is not None:
+            try:
+                await builds.send(
+                    "📸 **Build of the week is open.** Post a screenshot of what you're "
+                    "building here — tonight's ship's log names one player and their build."
+                )
+            except (discord.Forbidden, discord.HTTPException):
+                pass
         channel = bot.get_channel(cfg["routine_channel_id"])
         if channel is None:
             return

@@ -746,7 +746,7 @@ async def on_member_join(member):
             f"⚓ Welcome aboard **Odyssey Lands**, {member.display_name}.\n\n"
             "Three things and you're set:\n"
             "1. Read **#rules**, then grab your tags in **#roles**\n"
-            "2. Say hi in **#introductions**\n"
+            "2. Say hi in **#introductions** and tell us how you found us\n"
             f"3. Join the world — Java `{SERVER_JAVA_HOST}:{SERVER_JAVA_PORT}` · "
             f"Bedrock `{SERVER_BEDROCK_HOST}` port `{SERVER_BEDROCK_PORT}`\n\n"
             "It sleeps when empty: **join through Dawn** (Aternos' free launcher) "
