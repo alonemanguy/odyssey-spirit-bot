@@ -10,7 +10,7 @@ spawn, the address and the two evenings.
    the zip (not inside a `welcome-pack/` folder).
 2. Panel → **Files** → `world/datapacks/` → Upload the zip.
 3. Restart. `datapack list` in the console should show
-   `file/odyssey-welcome.zip` as enabled.
+   `file/odyssey_welcome.zip` as enabled.
 
 `pack_format` 107 plus `min_format`/`max_format` `[107, 1]` is what Minecraft
 26.2 wants - the version this server actually runs (PaperMC 26.2). The first
@@ -29,6 +29,6 @@ state to get wrong.
 
 ## Removing it
 
-`datapack disable "file/odyssey-welcome.zip"` in the console. Players who
+`datapack disable "file/odyssey_welcome.zip"` in the console. Players who
 already arrived keep their kit; the advancement is already granted, so nobody
 gets a second one, and re-enabling it will not re-give anything.
