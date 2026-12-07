@@ -191,7 +191,7 @@ def register(bot, cfg):
             return
 
         cutoff = now - timedelta(days=7)
-        rows, authors, total = [], {}, 0
+        rows, authors, build_authors, total = [], {}, {}, 0
         for channel_id, label in (
             (BUILDS_CHANNEL_ID, "#builds"),
             (SCREENSHOTS_CHANNEL_ID, "#screenshots"),
@@ -207,6 +207,8 @@ def register(bot, cfg):
                     count += 1
                     name = message.author.display_name
                     authors[name] = authors.get(name, 0) + 1
+                    if channel_id == BUILDS_CHANNEL_ID:
+                        build_authors[name] = build_authors.get(name, 0) + 1
             except (discord.Forbidden, discord.HTTPException):
                 continue
             total += count
@@ -229,6 +231,20 @@ def register(bot, cfg):
             embed.add_field(
                 name="Most active",
                 value="\n".join(f"**{name}** — {count}" for name, count in top),
+                inline=False,
+            )
+        if build_authors:
+            star = max(build_authors.items(), key=lambda pair: pair[1])[0]
+            embed.add_field(
+                name="Build of the week",
+                value=f"**{star}** — post in #builds to take next week's spot.",
+                inline=False,
+            )
+        if now.day <= 7:
+            embed.add_field(
+                name="Harbour meeting",
+                value="Monthly, 20 minutes at spawn after the session: what changed, "
+                      "what's next, and your questions.",
                 inline=False,
             )
         embed.set_footer(text="Post in #builds or #screenshots to fill next week's log.")

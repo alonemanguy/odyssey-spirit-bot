@@ -648,7 +648,8 @@ def status_topic(snapshot):
         aboard = (f"{snapshot['players']}/{snapshot['max']} aboard"
                   if snapshot["max"] else "open")
         return f"Open now - {aboard} · {where}"
-    return f"Sleeping - the next join wakes it · {where}"
+    return (f"Sleeping - join via Dawn (free Aternos launcher) to wake it · "
+            f"{where} · Bedrock: ask in Discord for a Start helper")
 
 
 @tasks.loop(minutes=STATUS_WATCH_MINUTES)
@@ -705,6 +706,13 @@ async def on_member_join(member):
     """Only fires when ENABLE_MEMBER_INTENT is set *and* the portal allows it."""
     if member.bot or member.guild.id != GUILD_ID:
         return
+    seen = state_meta.setdefault("seen_members", [])
+    key = str(member.id)
+    returning = key in seen
+    if not returning:
+        seen.append(key)
+        save_state()
+
     credit = await odyssey_growth.note_join(member, state_meta, save_state)
     if credit:
         inviter, code, total = credit
@@ -723,18 +731,30 @@ async def on_member_join(member):
     await wake_for_newcomer(member.display_name)
 
     # A companion says hello. DMs can be closed, so this is best-effort and
-    # never blocks the join flow.
-    try:
-        await member.send(
+    # never blocks the join flow. The second join is where a community starts,
+    # so returning members get a name and a question, not the same welcome.
+    if returning:
+        text = (
+            f"⚓ Welcome back, {member.display_name}. How did the last build go? "
+            "If we never met properly, say hi in **#introductions**.\n\n"
+            "The world sleeps when empty. **Join through Dawn** — Aternos' free "
+            "launcher — and it starts itself. Bedrock players can ask in Discord "
+            "for someone with Start access. `/guide` lists everything I can do. 🌊"
+        )
+    else:
+        text = (
             f"⚓ Welcome aboard **Odyssey Lands**, {member.display_name}.\n\n"
             "Three things and you're set:\n"
             "1. Read **#rules**, then grab your tags in **#roles**\n"
             "2. Say hi in **#introductions**\n"
             f"3. Join the world — Java `{SERVER_JAVA_HOST}:{SERVER_JAVA_PORT}` · "
             f"Bedrock `{SERVER_BEDROCK_HOST}` port `{SERVER_BEDROCK_PORT}`\n\n"
-            "The world sleeps when nobody is on it, so `/wake` brings it up. "
-            "`/guide` lists everything I can do. 🌊"
+            "It sleeps when empty: **join through Dawn** (Aternos' free launcher) "
+            "and it starts itself. Bedrock players should ask in Discord for someone "
+            "with Start access. `/guide` lists everything I can do. 🌊"
         )
+    try:
+        await member.send(text)
     except (discord.Forbidden, discord.HTTPException):
         pass
 
