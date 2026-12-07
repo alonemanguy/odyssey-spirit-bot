@@ -348,10 +348,9 @@ LORE_TOPICS = {
     "the archivist": {
         "keywords": ["archivist", "archive", "library", "far shore", "keeper", "record"],
         "text": (
-            "**The Archivist — keeper of the far shore.** At the archive of the drowned "
-            "coast (`722, -684`), the Archivist keeps what survived the old world. The "
-            "listing calls them 'the record at the far shore' — the older counterpart to "
-            "the Expedition Ledger, which now writes itself wherever a player charts a "
+            "**The Archivist — keeper of the far shore.** The Archive at `731, -676` "
+            "holds the record of the drowned coast — the older counterpart to the "
+            "Expedition Ledger, which now writes itself wherever a player charts a "
             "landmark. `/lore relics` for what is kept there."
         ),
     },
