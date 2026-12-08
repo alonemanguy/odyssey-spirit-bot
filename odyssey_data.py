@@ -247,7 +247,8 @@ LORE_TOPICS = {
             "harbour, six districts, five ranks, and a map that keeps a record of what "
             "gets built.\n\n"
             "Java `odysseyland.aternos.me:56870` · Bedrock same address, port `19132`.\n"
-            "The world sleeps when it is empty — `/wake` brings it up."
+            "The world sleeps when it is empty — it starts again when someone joins "
+            "through Dawn (aternos.org)."
         ),
     },
     "districts": {
@@ -328,8 +329,8 @@ LORE_TOPICS = {
             "**Joining:**\n"
             "• Java — `odysseyland.aternos.me:56870`\n"
             "• Bedrock — same address, port `19132`\n"
-            "No whitelist. If the world is asleep, `/wake` or `/start` will tell you "
-            "how to bring it up."
+            "No whitelist. If the world is asleep, join through Dawn (aternos.org) and "
+            "it wakes itself. `/start` shows live status."
         ),
     },
     "landmarks": {
@@ -388,7 +389,8 @@ LORE_TOPICS = {
             "**The week:** Saturday is the Expedition session, Sunday is build night, "
             "both at 8pm UTC+3. `/events` shows the live calendar, and the bot posts "
             "a nudge an hour before each one. Monthly Harbour meeting: first Saturday, "
-            "20:00 UTC+3, 20 minutes at spawn after the session (what changed, what's "
+            "20:00 UTC+3, 15 minutes at the Landing after the session (what changed, "
+            "what's "
             "next, your questions)."
         ),
     },

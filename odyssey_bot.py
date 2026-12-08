@@ -1492,7 +1492,7 @@ async def help_odyssey(ctx):
     embed.add_field(name="🎣 SMP and server", value=(
         "`/start` — is the server online, and how to start it if not\n"
         "`/server` — addresses, ports and live status\n"
-        "`/wake` — press Start on the Aternos panel (5 min cooldown)\n"
+        "`/wake` — unavailable right now; join via Dawn (aternos.org)\n"
         "`/events` — what's coming up on the calendar\n"
         "`/roles` — the self-serve role menu\n"
         "`/guide` — this guide"
@@ -1539,8 +1539,8 @@ async def help_odyssey(ctx):
         "change, and GitHub evicts it if the bot is idle for about a week.\n"
         "• The ambient ocean events in #event-announcements are flavour only — "
         "no rewards are attached to them.\n"
-        "• `/wake` can press Start on the Aternos panel (five-minute cooldown). "
-        "Anyone with Aternos share access can also start it by hand."
+        "• The world wakes when someone joins through Dawn (aternos.org). Aternos "
+        "share holders can also press Start by hand."
     ), inline=False)
 
     await ctx.send(embed=embed)
